@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#1b1535" />
+  <title>Warung Rush</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍜</text></svg>" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Night-market backdrop -->
+    <div class="backdrop" aria-hidden="true">
+      <div class="moon"></div>
+      <div class="string-lights" id="string-lights"></div>
+    </div>
+
+    <!-- HUD -->
+    <header class="hud" id="hud">
+      <div class="hud-left">
+        <div class="pill" title="Day"><span class="pill-label">Day</span><b id="hud-day">1</b></div>
+        <div class="pill pill-served" title="Customers served this round"><span>👥</span><b id="hud-served">0</b></div>
+        <div class="pill pill-coins" id="hud-coins-pill" title="Coins earned this round"><span>🪙</span><b id="hud-coins">0</b></div>
+      </div>
+      <div class="timer" id="timer">
+        <div class="timer-fill" id="timer-fill"></div>
+        <span class="timer-text" id="hud-time">1:30</span>
+      </div>
+      <div class="hud-right">
+        <div class="combo" id="hud-combo"><span>COMBO</span><b id="hud-combo-n">x0</b></div>
+        <button class="icon-btn" id="btn-mute" title="Sound (M)" aria-label="Toggle sound">🔊</button>
+        <button class="icon-btn" id="btn-pause" title="Pause (Esc)" aria-label="Pause">⏸</button>
+      </div>
+    </header>
+
+    <!-- The stall -->
+    <main class="stall" id="stall">
+      <div class="awning"></div>
+      <div class="sign"><span class="sign-small">WARUNG</span><span class="sign-name" id="sign-name">RUSH</span></div>
+      <section class="street" id="seats" aria-label="Customers"></section>
+      <div class="counter"></div>
+      <section class="kitchen" id="stations" aria-label="Kitchen stations"></section>
+    </main>
+
+    <div class="rush-banner" id="rush-banner">🔥 RUSH HOUR! 🔥<small>Customers pay x1.5</small></div>
+    <div class="countdown" id="countdown"></div>
+    <div id="fx" aria-hidden="true"></div>
+    <div class="toast" id="toast" role="status"></div>
+
+    <!-- ============ TITLE ============ -->
+    <section class="screen" id="screen-title">
+      <div class="card title-card">
+        <div class="logo">
+          <div class="logo-steam" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="logo-top">WARUNG</div>
+          <div class="logo-main">RUSH!</div>
+          <div class="logo-foods" aria-hidden="true"><span>🧋</span><span>🍤</span><span>☕</span><span>🍜</span><span>🍛</span><span>🍢</span><span>🥞</span></div>
+        </div>
+        <p class="tagline">The night market is open. Cook fast, serve faster —<br />how many customers can you feed in <b>90 seconds</b>?</p>
+
+        <label class="name-field">
+          <span>Your name (shown on the public leaderboard)</span>
+          <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="e.g. Juragan Budi" />
+        </label>
+
+        <div class="wallet-row">
+          <div class="wallet">🪙 <b id="title-coins">0</b> <small>coins</small></div>
+          <div class="wallet">🏆 <b id="title-best">0</b> <small>best round</small></div>
+          <div class="wallet">📅 <b id="title-day">1</b> <small>day</small></div>
+        </div>
+
+        <button class="btn btn-big btn-primary" id="btn-play">▶ Open the Warung</button>
+        <div class="btn-row">
+          <button class="btn btn-teal" id="btn-shop">🛠 Upgrades</button>
+          <button class="btn btn-purple" id="btn-board">🏆 Leaderboard</button>
+          <button class="btn btn-ghost" id="btn-help">❓ How to play</button>
+        </div>
+        <button class="link-btn" id="btn-reset">Reset progress</button>
+      </div>
+    </section>
+
+    <!-- ============ HOW TO PLAY ============ -->
+    <section class="screen hidden" id="screen-help">
+      <div class="card help-card">
+        <h2>How to play</h2>
+        <ol class="help-list">
+          <li><span class="big-e">👆</span><div><b>Tap a station</b> to cook. Keep tapping while it cooks to <b>stir</b> and finish faster.</div></li>
+          <li><span class="big-e">🍽</span><div><b>Tap the tray</b> under a station (or tap a <b>customer</b>) to hand food over. The most impatient customer is served first.</div></li>
+          <li><span class="big-e">⏱</span><div>Each round is <b>90 seconds</b>. The last 20 seconds are <b>RUSH HOUR</b>: more customers, and they pay x1.5.</div></li>
+          <li><span class="big-e">🔥</span><div>Serve customers back to back for a <b>combo</b> bonus. If someone leaves angry, your combo resets.</div></li>
+          <li><span class="big-e">👑</span><div><b>VIP</b> customers are less patient but pay x2.5.</div></li>
+          <li><span class="big-e">🛠</span><div>Spend coins on <b>new equipment</b> so you can make new products, faster cooking, better recipes, more stools and a helper.</div></li>
+          <li><span class="big-e">🏆</span><div>Your score on the leaderboard is <b>customers served in one round</b>.</div></li>
+        </ol>
+        <div class="keys"><b>Keyboard:</b> <kbd>1</kbd>–<kbd>7</kbd> cook · <kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd><kbd>T</kbd><kbd>Y</kbd><kbd>U</kbd> serve · <kbd>Space</kbd> serve the most urgent customer · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
+        <button class="btn btn-primary" data-back>Got it!</button>
+      </div>
+    </section>
+
+    <!-- ============ SHOP ============ -->
+    <section class="screen hidden" id="screen-shop">
+      <div class="card shop-card">
+        <div class="card-head">
+          <h2>🛠 Upgrade your warung</h2>
+          <div class="wallet wallet-lg">🪙 <b id="shop-coins">0</b></div>
+        </div>
+        <div class="shop-scroll">
+          <h3>Equipment &amp; recipes <small>buy equipment to make new products</small></h3>
+          <div class="shop-grid" id="shop-products"></div>
+          <h3>Shop upgrades</h3>
+          <div class="shop-grid" id="shop-global"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" data-back>← Back</button>
+          <button class="btn btn-primary" id="btn-shop-play">▶ Start next day</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LEADERBOARD ============ -->
+    <section class="screen hidden" id="screen-board">
+      <div class="card board-card">
+        <div class="card-head">
+          <h2>🏆 Leaderboard</h2>
+          <div class="tabs" role="tablist">
+            <button class="tab active" data-tab="public" role="tab">🌏 Public</button>
+            <button class="tab" data-tab="local" role="tab">📱 This device</button>
+          </div>
+        </div>
+        <p class="board-status" id="board-status"></p>
+        <div class="board-head"><span>#</span><span>Name</span><span title="Customers served in one round">👥 Served</span><span>🪙 Coins</span><span>Day</span></div>
+        <ol class="board-list" id="board-list"></ol>
+        <div class="btn-row">
+          <button class="btn btn-ghost" data-back>← Back</button>
+          <button class="btn btn-primary" id="btn-board-play">▶ Play</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ RESULTS ============ -->
+    <section class="screen hidden" id="screen-results">
+      <div class="card results-card">
+        <div class="results-title" id="res-title">Day 1 done!</div>
+        <div class="record-badge hidden" id="res-record">⭐ NEW PERSONAL BEST! ⭐</div>
+        <div class="res-big"><span class="res-num" id="res-served">0</span><span class="res-label">customers served</span></div>
+        <div class="res-grid">
+          <div><b id="res-coins">0</b><span>🪙 coins earned</span></div>
+          <div><b id="res-combo">0</b><span>🔥 best combo</span></div>
+          <div><b id="res-lost">0</b><span>😤 walked out</span></div>
+          <div><b id="res-vip">0</b><span>👑 VIPs served</span></div>
+        </div>
+        <div class="res-rank" id="res-rank">Submitting to the public leaderboard…</div>
+        <div class="btn-row">
+          <button class="btn btn-teal" id="btn-res-shop">🛠 Upgrades</button>
+          <button class="btn btn-purple" id="btn-res-board">🏆 Leaderboard</button>
+          <button class="btn btn-primary" id="btn-res-again">▶ Next day</button>
+        </div>
+        <button class="link-btn" id="btn-res-home">Back to title</button>
+      </div>
+    </section>
+
+    <!-- ============ PAUSE ============ -->
+    <section class="screen hidden" id="screen-pause">
+      <div class="card pause-card">
+        <h2>⏸ Paused</h2>
+        <p>The customers are waiting politely… for now.</p>
+        <button class="btn btn-primary btn-big" id="btn-resume">▶ Resume</button>
+        <button class="btn btn-ghost" id="btn-quit">Give up this round</button>
+      </div>
+    </section>
+
+    <!-- ============ CONFIRM ============ -->
+    <section class="screen hidden" id="screen-confirm">
+      <div class="card pause-card">
+        <h2 id="confirm-title">Are you sure?</h2>
+        <p id="confirm-text"></p>
+        <div class="btn-row">
+          <button class="btn btn-ghost" id="btn-confirm-no">Cancel</button>
+          <button class="btn btn-red" id="btn-confirm-yes">Yes</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/leaderboard.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

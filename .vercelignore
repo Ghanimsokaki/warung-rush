@@ -1,0 +1,5 @@
+data/
+test/
+server.js
+node_modules/
+*.tmp

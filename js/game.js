@@ -12,11 +12,31 @@
   let uid = 0;
 
   // ---------------------------------------------------------------- setup
-  function buildState(profile) {
+  // Rivals you race against every day. Their pace scales with your own best so the race stays close.
+  const RIVALS = [
+    { id: 'r1', name: 'Warung Bu Tejo',  icon: '🛺', k: 0.75, add: 2, min: 8 },
+    { id: 'r2', name: 'Kedai Koh Ahong', icon: '🚐', k: 0.95, add: 3, min: 11 },
+    { id: 'r3', name: 'Depot Pak Kumis', icon: '🚚', k: 1.12, add: 4, min: 14 },
+  ];
+
+  function buildRace(profile, info) {
+    const best = (info && info.best) || 0;
+    const racers = [{ id: 'you', name: profile.name || 'You', icon: '🛵', you: true, final: 0, count: 0 }];
+    RIVALS.forEach((r, i) =>
+      racers.push({ ...r, final: Math.max(r.min, Math.round(best * r.k) + r.add), count: 0, phase: Math.random() * 6, lane: i % 3 })
+    );
+    if (best > 0) racers.push({ id: 'ghost', name: 'Your best', icon: '👻', ghost: true, final: best, count: 0, phase: 0, lane: 1 });
+    if (info && info.top && info.top.served > 0) {
+      racers.push({ id: 'top', name: '#1 ' + info.top.name, icon: '🏆', ghost: true, final: info.top.served, count: 0, phase: 0, lane: 2 });
+    }
+    return { racers, place: 1, lastPlace: 1, len: 10 };
+  }
+
+  function buildState(profile, raceInfo) {
     const up = profile.upgrades;
     const g = up.g;
     const trayBase = 3 + (g.tray || 0);
-    const stations = WR.PRODUCTS.filter((p) => up.owned[p.id]).map((p, i) => ({
+    const stations = WR.allProducts(profile).filter((p) => up.owned[p.id]).map((p, i) => ({
       p,
       idx: i,
       ready: 0,
@@ -28,8 +48,34 @@
       el: null,
       view: {},
     }));
+    const shelfCap = WR.SHELF_BASE_CAP + 4 * (g.shelf || 0);
+    const truckDur = WR.TRUCK_SECONDS * Math.pow(0.75, g.truck || 0);
+    const shelf = WR.SHELF.filter((it) => up.owned[it.id]).map((it, i) => ({
+      p: it,
+      shelf: true,
+      idx: i,
+      ready: Math.min(shelfCap, (profile.shelf && profile.shelf[it.id]) || 0),
+      cap: shelfCap,
+      price: it.price,
+      crate: WR.crateCost(it),
+      truck: 0,
+      truckDur,
+      el: null,
+      view: {},
+    }));
     const seats = 3 + (g.seats || 0);
     return {
+      bank: profile.coins,
+      race: buildRace(profile, raceInfo),
+      payMult: (1 + WR.HOUSE_BONUS * (profile.house || 0)) * (1 + WR.reputationBonus(profile.level || 1)),
+      events: WR.EVENTS.filter((e) => (profile.level || 1) >= e.level),
+      eventAt: [rand(18, 28), rand(44, 56)].filter((t) => t < WR.CONFIG.roundSeconds - 8),
+      event: null,
+      eventsSeen: [],
+      bloggerLeft: 0,
+      character: profile.character || {},
+      spent: 0,
+      shelf,
       phase: 'countdown',
       paused: false,
       time: WR.CONFIG.roundSeconds,
@@ -42,7 +88,7 @@
       combo: 0,
       bestCombo: 0,
       stations,
-      byId: Object.fromEntries(stations.map((s) => [s.p.id, s])),
+      byId: Object.fromEntries([...stations, ...shelf].map((s) => [s.p.id, s])),
       seats: Array.from({ length: seats }, () => ({ customer: null, freeAt: 0, el: null })),
       spawnT: 0.6,
       helperLvl: g.helper || 0,
@@ -58,8 +104,10 @@
   function renderStations() {
     const wrap = $('#stations');
     wrap.innerHTML = '';
-    wrap.style.setProperty('--cols', Math.min(S.stations.length, 4));
-    wrap.classList.toggle('many', S.stations.length > 4);
+    const n = S.stations.length;
+    wrap.style.setProperty('--cols', n);
+    wrap.style.setProperty('--mcols', n <= 4 ? n : Math.ceil(n / 2));
+    wrap.classList.toggle('many', n > 4);
     S.stations.forEach((st, i) => {
       const el = document.createElement('div');
       el.className = 'station';
@@ -91,6 +139,200 @@
     });
   }
 
+  function renderShelf() {
+    const wrap = $('#shelf');
+    wrap.innerHTML = '';
+    wrap.classList.toggle('hidden', !S.shelf.length);
+    S.shelf.forEach((sh, i) => {
+      const el = document.createElement('div');
+      el.className = 'shelf-item';
+      el.dataset.pid = sh.p.id;
+      el.innerHTML = `
+        <button class="shelf-serve" aria-label="Serve ${sh.p.name}">
+          <span class="st-emoji">${sh.p.emoji}</span>
+          <span class="sh-info"><span class="sh-name">${sh.p.name}</span><span class="stock"></span></span>
+          <span class="want"></span>
+          <kbd class="k">${WR.SHELF_KEYS[i].toUpperCase()}</kbd>
+        </button>
+        <button class="cargo-btn" aria-label="Order a crate of ${sh.p.name}" title="Order a crate (Shift+${WR.SHELF_KEYS[i].toUpperCase()})">
+          <span class="cargo-label">📦 +${WR.CRATE_SIZE}</span><b>🪙${sh.crate}</b>
+          <i class="truck-bar"></i>
+        </button>`;
+      el.querySelector('.shelf-serve').addEventListener('pointerdown', (e) => { e.preventDefault(); serveFromStation(sh); });
+      el.querySelector('.cargo-btn').addEventListener('pointerdown', (e) => { e.preventDefault(); orderCargo(sh); });
+      sh.el = el;
+      sh.ui = {
+        stock: el.querySelector('.stock'),
+        want: el.querySelector('.want'),
+        serve: el.querySelector('.shelf-serve'),
+        cargo: el.querySelector('.cargo-btn'),
+        label: el.querySelector('.cargo-label'),
+        bar: el.querySelector('.truck-bar'),
+      };
+      wrap.appendChild(el);
+    });
+  }
+
+  const wallet = () => S.bank + S.coins - S.spent;
+
+  function orderCargo(sh) {
+    if (!S || S.phase !== 'playing' || S.paused) return;
+    if (sh.truck > 0) { bump(sh.el, 'Truck is on the way'); return; }
+    if (sh.ready >= sh.cap) { bump(sh.el, 'Shelf is full'); WR.audio.sfx.full(); return; }
+    if (wallet() < sh.crate) { bump(sh.el, `Need 🪙${sh.crate}`); WR.audio.sfx.nope(); return; }
+    S.spent += sh.crate;
+    sh.truck = sh.truckDur;
+    WR.audio.sfx.truck();
+    floatText(sh.ui.cargo, `-${sh.crate}`, 'spend', '🚚 ordered');
+  }
+
+  function deliverCargo(sh) {
+    sh.truck = 0;
+    sh.ready = Math.min(sh.cap, sh.ready + WR.CRATE_SIZE);
+    if (!S || S.phase !== 'playing') return;
+    WR.audio.sfx.ready();
+    floatText(sh.el, `+${WR.CRATE_SIZE} ${sh.p.emoji}`, 'info');
+    sh.el.classList.remove('done-pop');
+    void sh.el.offsetWidth;
+    sh.el.classList.add('done-pop');
+  }
+
+  function renderRace() {
+    const wrap = $('#race-track');
+    wrap.innerHTML = '';
+    for (const r of S.race.racers) {
+      const el = document.createElement('div');
+      el.className = 'racer' + (r.you ? ' you' : '') + (r.ghost ? ' ghost' : '');
+      el.dataset.lane = r.you ? 'you' : r.lane;
+      el.title = r.name;
+      el.innerHTML = `<span class="racer-icon"></span><span class="racer-name"></span>`;
+      el.querySelector('.racer-icon').textContent = r.icon;
+      el.querySelector('.racer-name').textContent = r.you ? 'YOU' : r.name;
+      r.el = el;
+      wrap.appendChild(el);
+    }
+    $('#race-place').textContent = 'P1';
+    $('#race-of').textContent = '/' + S.race.racers.length;
+  }
+
+  function raceCurve(x) { return 0.72 * x + 0.28 * x * x; } // speeds up toward rush hour
+
+  function updateRace() {
+    const R = S.race;
+    const x = clamp(S.elapsed / WR.CONFIG.roundSeconds, 0, 1);
+    let maxFinal = 10;
+    for (const r of R.racers) {
+      if (r.you) r.count = S.served;
+      else r.count = Math.max(0, r.final * raceCurve(x) + (r.ghost ? 0 : Math.sin(S.elapsed * 0.9 + r.phase) * 0.6 * x));
+      maxFinal = Math.max(maxFinal, r.final, r.count);
+    }
+    R.len = maxFinal * 1.08;
+    const you = R.racers[0];
+    const place = 1 + R.racers.filter((r) => !r.you && r.count > you.count).length;
+    if (place !== R.place) {
+      if (S.phase === 'playing' && place < R.place) {
+        const passed = R.racers.filter((r) => !r.you && r.count <= you.count).sort((a, b) => b.count - a.count)[0];
+        floatText($('#race'), passed ? `Overtook ${passed.name}!` : 'Overtake!', 'race', `P${place}`);
+        WR.audio.sfx.overtake();
+      } else if (S.phase === 'playing') {
+        WR.audio.sfx.passed();
+      }
+      R.place = place;
+    }
+  }
+
+  function renderRaceFrame() {
+    const R = S.race;
+    for (const r of R.racers) {
+      const pct = clamp(r.count / R.len, 0, 1) * 100;
+      r.el.style.left = `calc(${pct}% * var(--track-w-ratio, 1))`;
+    }
+    const placeEl = $('#race-place');
+    if (placeEl.textContent !== 'P' + R.place) {
+      placeEl.textContent = 'P' + R.place;
+      const box = $('#race-pos');
+      box.classList.remove('pop');
+      void box.offsetWidth;
+      box.classList.add('pop');
+    }
+    $('#race-pos').dataset.place = R.place;
+  }
+
+  // ---------------------------------------------------------------- events
+  function eventOn(id) { return !!(S && S.event && S.event.def.id === id); }
+
+  function updateEvents(dt) {
+    if (S.event) {
+      S.event.left -= dt;
+      if (S.event.left <= 0) endEvent();
+    } else if (S.events.length && S.eventAt.length && S.elapsed >= S.eventAt[0]) {
+      S.eventAt.shift();
+      const fresh = S.events.filter((e) => !S.eventsSeen.includes(e.id));
+      startEvent(pick(fresh.length ? fresh : S.events));
+    }
+    const chip = $('#event-chip');
+    if (S.event) chip.querySelector('b').textContent = Math.ceil(S.event.left) + 's';
+  }
+
+  function startEvent(def) {
+    S.event = { def, left: def.dur };
+    S.eventsSeen.push(def.id);
+    const b = $('#event-banner');
+    b.innerHTML = `${def.icon} ${def.name}<small>${def.desc}</small>`;
+    b.classList.remove('show');
+    void b.offsetWidth;
+    b.classList.add('show');
+    const chip = $('#event-chip');
+    chip.innerHTML = `<span>${def.icon} ${def.name.replace('!', '')}</span><b></b>`;
+    chip.classList.add('on');
+    document.body.dataset.event = def.id;
+    WR.audio.sfx.event();
+    if (def.id === 'blogger') S.bloggerLeft = 3;
+    if (def.id === 'bus') { let n = 0; while (spawnCustomer(true)) n++; }
+    if (def.id === 'cat') {
+      const victims = [...S.stations].filter((st) => st.ready > 0).sort((a, b) => b.ready - a.ready).slice(0, 2);
+      victims.forEach((st) => { st.ready--; floatText(st.el, `🐈 stole ${st.p.emoji}`, 'bad'); });
+      if (!victims.length) floatText($('#stations'), '🐈 found nothing to steal!', 'info');
+    }
+  }
+
+  function endEvent() {
+    S.event = null;
+    $('#event-chip').classList.remove('on');
+    delete document.body.dataset.event;
+  }
+
+  // ---------------------------------------------------------------- your character
+  function renderChef() {
+    const el = $('#chef');
+    const ch = S.character;
+    el.querySelector('.chef-face').textContent = ch.face || '🧑🏽';
+    el.querySelector('.chef-hat').textContent = ch.hat || '';
+    el.style.setProperty('--apron', ch.apron || '#e63946');
+    el.querySelector('.chef-name').textContent = (S.race.racers[0].name || 'You').slice(0, 12);
+    el.style.left = '50%';
+    el.classList.remove('carry', 'cook-pose');
+  }
+
+  let chefTimer = 0;
+  function chefGo(target, mode, emoji) {
+    const el = $('#chef');
+    const stall = $('#stall').getBoundingClientRect();
+    const r = target.getBoundingClientRect();
+    const x = r.left + r.width / 2 - stall.left;
+    el.style.left = clamp(x, 30, stall.width - 30) + 'px';
+    el.classList.toggle('flip', x < parseFloat(el.dataset.x || x));
+    el.dataset.x = x;
+    el.classList.remove('carry', 'cook-pose');
+    void el.offsetWidth;
+    if (mode === 'carry') {
+      el.querySelector('.chef-hold').textContent = emoji;
+      el.classList.add('carry');
+    } else if (mode === 'cook') el.classList.add('cook-pose');
+    clearTimeout(chefTimer);
+    chefTimer = setTimeout(() => el.classList.remove('carry', 'cook-pose'), 600);
+  }
+
   function renderSeats() {
     const wrap = $('#seats');
     wrap.innerHTML = '';
@@ -107,31 +349,38 @@
   // ---------------------------------------------------------------- customers
   function orderFor() {
     const progress = S.elapsed / WR.CONFIG.roundSeconds;
-    const avail = S.stations.map((s) => s.p);
-    const maxLines = Math.min(avail.length, progress < 0.25 ? 1 : progress < 0.6 ? 2 : 3);
+    const cooked = S.stations.map((s) => s.p);
+    const goods = S.shelf.map((s) => s.p);
+    const avail = cooked.length + goods.length;
+    const maxLines = Math.min(avail, progress < 0.25 ? 1 : progress < 0.6 ? 2 : 3);
     const r = Math.random();
     const lines = clamp(r < 0.5 ? 1 : r < 0.85 ? 2 : 3, 1, maxLines);
     // Bias slightly toward newer (better) products so upgrades matter.
-    const pool = avail.flatMap((p, i) => Array(1 + Math.floor(i / 2)).fill(p));
+    // Shelf goods show up in roughly a third of the picks.
+    const pool = [
+      ...cooked.flatMap((p, i) => Array(2 + Math.floor(i / 2) * 2).fill(p)),
+      ...goods.flatMap((p) => Array(Math.max(1, Math.round(cooked.length * 1.2 / Math.max(1, goods.length)))).fill(p)),
+    ];
     const chosen = [];
     while (chosen.length < lines) {
       const p = pick(pool);
       if (!chosen.includes(p)) chosen.push(p);
     }
     return chosen.map((p) => {
+      if (S.byId[p.id].shelf) return { pid: p.id, qty: Math.random() < 0.3 ? 2 : 1, got: 0 };
       const qty = p.batch > 1 ? 1 + Math.floor(Math.random() * 3) : Math.random() < 0.2 + progress * 0.2 ? 2 : 1;
       return { pid: p.id, qty, got: 0 };
     });
   }
 
-  function spawnCustomer() {
-    const freeSeats = S.seats.filter((s) => !s.customer && S.elapsed >= s.freeAt);
+  function spawnCustomer(force) {
+    const freeSeats = S.seats.filter((s) => !s.customer && (force || S.elapsed >= s.freeAt));
     if (!freeSeats.length) return false;
     const seat = pick(freeSeats);
     const order = orderFor();
     const items = order.reduce((n, l) => n + l.qty, 0);
     const vip = S.elapsed > 8 && Math.random() < 0.07;
-    const patience = (14 + items * 3.2) * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1);
+    const patience = (14 + items * 3.2) * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1);
     const [face, kind] = pick(WR.FACES);
     const name = pick(WR.CUSTOMER_NAMES[kind]);
     const c = {
@@ -185,6 +434,7 @@
     line.got += n;
     updateOrderView(c);
     flyItem(st, c);
+    chefGo(c.el, 'carry', st.p.emoji);
     WR.audio.sfx.give();
     if (c.order.every((l) => need(l) === 0)) customerPaid(c);
   }
@@ -210,7 +460,7 @@
   /** Give this station's food to the most impatient customers who want it. */
   function serveFromStation(st) {
     if (!S || S.phase !== 'playing' || S.paused) return;
-    if (st.ready <= 0) { bump(st.el, 'Nothing ready'); return; }
+    if (st.ready <= 0) { bump(st.el, st.shelf ? 'Sold out — order cargo!' : 'Nothing ready'); return; }
     const wanting = waitingCustomers()
       .filter((c) => !c.done && c.order.some((l) => l.pid === st.p.id && need(l) > 0))
       .sort((a, b) => a.patience / a.max - b.patience / b.max);
@@ -237,7 +487,8 @@
     S.combo++;
     S.bestCombo = Math.max(S.bestCombo, S.combo);
     const comboMult = 1 + Math.min(S.combo, 25) * 0.04;
-    const total = Math.max(1, Math.round((base + tip) * comboMult * (c.vip ? 2.5 : 1) * (S.rush ? 1.5 : 1)));
+    const total = Math.max(1, Math.round((base + tip) * comboMult * (c.vip ? 2.5 : 1) * (S.rush ? 1.5 : 1) * S.payMult * (S.bloggerLeft > 0 ? 3 : 1) * (eventOn('happy') ? 2 : 1)));
+    if (S.bloggerLeft > 0) S.bloggerLeft--;
     S.coins += total;
     S.served++;
     if (c.vip) S.vipServed++;
@@ -282,6 +533,7 @@
       // Stirring speeds things up.
       st.progress = Math.min(0.999, st.progress + 0.07);
       WR.audio.sfx.stir();
+      chefGo(st.el, 'cook');
       st.el.classList.remove('stir');
       void st.el.offsetWidth;
       st.el.classList.add('stir');
@@ -290,6 +542,7 @@
     if (st.ready >= st.cap) { bump(st.el, 'Tray full!'); WR.audio.sfx.full(); return; }
     st.cooking = true;
     st.progress = 0;
+    chefGo(st.el, 'cook');
     WR.audio.sfx.cook();
     WR.audio.sfx.sizzle();
   }
@@ -356,8 +609,18 @@
 
     for (const st of S.stations) {
       if (st.cooking) {
-        st.progress += dt / st.dur;
+        st.progress += (dt / st.dur) * (eventOn('outage') ? 0.6 : 1);
         if (st.progress >= 1) finishCooking(st);
+      }
+    }
+
+    updateRace();
+    updateEvents(dt);
+
+    for (const sh of S.shelf) {
+      if (sh.truck > 0) {
+        sh.truck -= dt;
+        if (sh.truck <= 0) deliverCargo(sh);
       }
     }
 
@@ -366,7 +629,7 @@
       if (spawnCustomer()) {
         const progress = S.elapsed / WR.CONFIG.roundSeconds;
         const base = 2.9 - 1.2 * progress; // 2.9s -> 1.7s over the round
-        S.spawnT = base * S.spawnMult * (S.rush ? 0.6 : 1) * rand(0.75, 1.25);
+        S.spawnT = base * S.spawnMult * (S.rush ? 0.6 : 1) * rand(0.75, 1.25) * (eventOn('festival') ? 0.5 : eventOn('rain') ? 1.6 : 1);
       } else {
         S.spawnT = 0.15; // no seat free yet, try again shortly
       }
@@ -400,7 +663,7 @@
     $('#timer-fill').style.transform = `scaleX(${t / WR.CONFIG.roundSeconds})`;
     $('#timer').classList.toggle('low', t <= 10);
     setText($('#hud-served'), v, 'served', String(S.served));
-    setText($('#hud-coins'), v, 'coins', String(S.coins));
+    setText($('#hud-coins'), v, 'coins', String(wallet()));
     setText($('#hud-combo-n'), v, 'combo', 'x' + S.combo);
     $('#hud-combo').classList.toggle('hot', S.combo >= 5);
     $('#hud-combo').classList.toggle('on', S.combo >= 2);
@@ -423,6 +686,29 @@
       if (sv.canServe !== canServe) { sv.canServe = canServe; st.ui.serve.classList.toggle('glow', canServe); }
       const needCook = want > st.ready && !st.cooking;
       if (sv.needCook !== needCook) { sv.needCook = needCook; st.el.classList.toggle('needed', needCook); }
+    }
+
+    renderRaceFrame();
+    const money = wallet();
+    for (const sh of S.shelf) {
+      const sv = sh.view;
+      const want = demandFor(sh);
+      setText(sh.ui.stock, sv, 'stock', sh.ready > 0 ? `${sh.ready}/${sh.cap}` : 'SOLD OUT');
+      setText(sh.ui.want, sv, 'want', want > 0 ? `${want} wanted` : '');
+      const state = sh.truck > 0 ? 'truck' : sh.ready >= sh.cap ? 'full' : money < sh.crate ? 'poor' : 'ok';
+      if (sv.state !== state) {
+        sv.state = state;
+        sh.el.classList.toggle('delivering', state === 'truck');
+        sh.ui.cargo.classList.toggle('cant', state === 'full' || state === 'poor');
+        sh.ui.label.textContent = state === 'truck' ? '🚚 on the way' : state === 'full' ? '📦 full' : `📦 +${WR.CRATE_SIZE}`;
+      }
+      sh.ui.bar.style.transform = `scaleX(${sh.truck > 0 ? 1 - sh.truck / sh.truckDur : 0})`;
+      const empty = sh.ready === 0;
+      if (sv.empty !== empty) { sv.empty = empty; sh.el.classList.toggle('empty', empty); }
+      const canServe = sh.ready > 0 && want > 0;
+      if (sv.canServe !== canServe) { sv.canServe = canServe; sh.ui.serve.classList.toggle('glow', canServe); }
+      const restock = want > sh.ready && sh.truck <= 0 && state === 'ok';
+      if (sv.restock !== restock) { sv.restock = restock; sh.el.classList.toggle('needed', restock); }
     }
 
     for (const c of waitingCustomers()) {
@@ -566,7 +852,16 @@
     WR.audio.sfx.end();
     document.body.classList.remove('rush');
     render();
+    S.shelf.forEach((sh) => { if (sh.truck > 0) deliverCargo(sh); }); // already paid for
+    if (S.event) endEvent();
+    updateRace();
     const result = {
+      events: S.eventsSeen.slice(),
+      place: S.race.place,
+      racers: S.race.racers.length,
+      raceLine: S.race.racers.map((r) => ({ name: r.you ? 'You' : r.name, icon: r.icon, count: Math.round(r.count), you: !!r.you })).sort((a, b) => b.count - a.count || b.you - a.you),
+      shelf: Object.fromEntries(S.shelf.map((sh) => [sh.p.id, sh.ready])),
+      spent: S.spent,
       served: S.served,
       coins: S.coins,
       combo: S.bestCombo,
@@ -588,13 +883,17 @@
   }
 
   WR.Game = {
-    start(profile, h) {
+    start(profile, h, raceInfo) {
       hooks = h || {};
       cancelAnimationFrame(rafId);
-      S = buildState(profile);
+      S = buildState(profile, raceInfo);
       document.body.classList.remove('rush');
       renderStations();
+      renderShelf();
       renderSeats();
+      renderRace();
+      renderChef();
+      updateRace();
       render();
       lastTs = performance.now();
       rafId = requestAnimationFrame(loop);
@@ -603,9 +902,13 @@
     /** Draw the stall (stations + empty stools) without starting a round. */
     preview(profile) {
       if (S) return;
-      S = buildState(profile);
+      S = buildState(profile, null);
       renderStations();
+      renderShelf();
       renderSeats();
+      renderRace();
+      renderChef();
+      updateRace();
       render();
       S = null;
     },
@@ -624,16 +927,28 @@
       WR.audio.startMusic();
       if (S.rush) WR.audio.setTempo(1.35);
     },
+    /** Close the warung early: the day ends now and counts. */
+    closeEarly() {
+      if (!S || S.phase !== 'playing') return;
+      S.paused = false;
+      endRound();
+    },
     abort() {
       if (!S) return;
+      if (S.event) endEvent();
       cancelAnimationFrame(rafId);
       WR.audio.stopMusic();
       document.body.classList.remove('rush');
       S = null;
       $('#seats').innerHTML = '';
     },
-    key(k) {
+    key(k, shift) {
       if (!S || S.phase !== 'playing' || S.paused) return false;
+      const shi = WR.SHELF_KEYS.indexOf(k);
+      if (shi >= 0 && S.shelf[shi]) {
+        if (shift) orderCargo(S.shelf[shi]); else serveFromStation(S.shelf[shi]);
+        return true;
+      }
       const ci = WR.COOK_KEYS.indexOf(k);
       if (ci >= 0 && S.stations[ci]) { cook(S.stations[ci]); return true; }
       const si = WR.SERVE_KEYS.indexOf(k);

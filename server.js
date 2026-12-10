@@ -14,16 +14,13 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { validate, cleanName, rankSort, KEEP, SHOW, POST_COOLDOWN_MS } = require('./lib/scores-core');
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
 const ROOT = __dirname;
 const DATA_FILE = process.env.DATA_FILE || path.join(ROOT, 'data', 'leaderboard.json');
-const KEEP = 200; // entries stored
-const SHOW = 50; // entries returned
 const ROUND_SECONDS = 90;
-const MAX_SERVED = 150; // more than anyone can plausibly serve in one 90s round
-const POST_COOLDOWN_MS = 10_000; // per IP; a round takes ~95s anyway
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -62,38 +59,6 @@ function save() {
     await fs.promises.rename(tmp, DATA_FILE);
   }).catch((err) => console.error('Saving leaderboard failed:', err.message));
   return writing;
-}
-
-const rankSort = (a, b) => b.served - a.served || b.coins - a.coins || a.date - b.date;
-
-// ---------------------------------------------------------------- validation
-function cleanName(s) {
-  if (typeof s !== 'string') return '';
-  return s
-    .normalize('NFC')
-    .replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯<>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 16);
-}
-
-function int(v, min, max) {
-  return Number.isInteger(v) && v >= min && v <= max ? v : null;
-}
-
-function validate(body) {
-  if (!body || typeof body !== 'object') return { error: 'Invalid body' };
-  const name = cleanName(body.name);
-  if (!name) return { error: 'Name is required' };
-  const served = int(body.served, 1, MAX_SERVED);
-  if (served == null) return { error: 'Invalid customers served' };
-  const coins = int(body.coins, 0, 100_000);
-  if (coins == null) return { error: 'Invalid coins' };
-  const combo = int(body.combo == null ? 0 : body.combo, 0, served);
-  if (combo == null) return { error: 'Invalid combo' };
-  const day = int(body.day == null ? 1 : body.day, 1, 1_000_000);
-  if (day == null) return { error: 'Invalid day' };
-  return { entry: { name, served, coins, combo, day } };
 }
 
 // ---------------------------------------------------------------- http helpers

@@ -20,16 +20,33 @@ on-device board).
 
 ## How it plays
 
+**Your warung (the hub).** Between days you're in your shop with the sign set to *TUTUP* (closed). Flip it to
+**BUKA** (open) to start a 90-second day. The areas:
+
+| Area | What you do there |
+|---|---|
+| 🖥️ **Computer** | Buy kitchen equipment (each one lets you cook a new product), faster cooking, secret recipes and shop upgrades |
+| 🗄️ **Shelf** | Ready-made goods (kerupuk, Teh Kotak, bananas, bread, sweets, ice cream). They **sell out**: buy 📦 cargo crates to restock. Unsold stock stays for the next day |
+| 🏭 **Factory** | Design **your own product** (name, look, style) with its own cooking station, and build production lines that make shelf goods for free every night |
+| 🏠 **House** | Move from a tent to a sultan's palace. Each house adds +6% coins to every sale and shows on the leaderboard |
+| 🧑‍🍳 **Character** | Your name, face, apron color and hat. Your character runs along the counter, cooks and carries food to customers |
+| ⭐ **Levels** | 30 levels. Every customer served is 1 XP, and each level unlocks something (see the level road in-game) |
+| 🏆 **Leaderboard** | Public and this-device boards, ranked by customers served in one day |
+
+**During a day:**
+
 | | |
 |---|---|
-| 👆 **Cook** | Tap a station (or press `1`–`7`). Keep tapping while it cooks to *stir* and finish faster. |
-| 🍽 **Serve** | Tap a station's tray (`Q`–`U`) to hand food to the most impatient customer who wants it, or tap a customer to give them everything that's ready. `Space` serves the most urgent customer. |
-| ⏱ **Timer** | 90 seconds per day. The last 20 s are **RUSH HOUR**: customers arrive faster and pay ×1.5. |
-| 🔥 **Combo** | Every happy customer in a row adds +4 % coins (up to +100 %). Someone walks out, and the combo resets. |
-| 👑 **VIPs** | Less patient, pay ×2.5. |
-| 🛠 **Upgrades** | Buy equipment to make new products (Kopi Susu, Mie Ayam, Nasi Goreng, Sate Ayam, Martabak Manis), faster cooking, secret recipes (higher prices), extra stools, bigger display trays, a radio for patience, a promo banner for more customers, a tip jar, and a little helper who auto-cooks. |
+| 👆 **Cook** | Tap a station (`1`–`8`). Keep tapping while it cooks to *stir* it faster. |
+| 🍽 **Serve** | Tap a station's tray (`Q`–`I`) or a shelf item (`A`–`H`) to hand it to the most impatient customer who wants it, or tap a customer to give them everything that's ready. `Space` serves the most urgent customer. |
+| 📦 **Cargo** | Tap 📦 on a shelf item (`Shift`+`A`–`H`) to order a crate. It costs coins and the 🚚 truck takes a few seconds. |
+| 🏁 **Race** | Every day is a race against three rival warungs, a 👻 ghost of your best day and the 🏆 public #1. Finish 1st/2nd/3rd for +25/15/5% coins and bonus XP. |
+| 🎲 **Events** | Rain, a food blogger, festival night, a thieving cat, a power cut, a tour bus, happy hour. They unlock as you level up. |
+| ⏱ **Rush hour** | The last 20 s: customers arrive faster and pay ×1.5. |
+| 🔥 **Combo** | Each happy customer in a row adds +4 % coins (up to +100 %). Someone walks out, and it resets. 👑 VIPs pay ×2.5. |
 
-`Esc` pauses (the game also pauses when you switch tabs), `M` mutes.
+`Esc` pauses, and you can close the warung early from the pause menu (the day still counts). The game
+also pauses when you switch tabs. `M` mutes.
 
 ## Storage (IndexedDB)
 
@@ -37,7 +54,7 @@ All progress lives in the browser's IndexedDB (`warung-rush` database):
 
 | Store | What's in it |
 |---|---|
-| `profile` | Your name, coins, day, upgrades, lifetime stats, settings |
+| `profile` | Name, character, coins, day, XP and level, house, upgrades, shelf stock, factory, your product, lifetime stats, settings |
 | `scores` | Every round played on this device (the "This device" leaderboard) |
 | `cache` | Last copy of the public leaderboard (shown when offline) and any rounds waiting to be uploaded |
 
@@ -45,26 +62,37 @@ If a score can't reach the server, it's queued and uploaded the next time the ga
 
 ## Public leaderboard
 
-`server.js` serves the game and a small JSON API:
+There are two ways to host it. Both use the same rules (`lib/scores-core.js`):
+names are cleaned (max 16 characters, no control characters or HTML), values are
+range-checked, and each IP can submit once every 10 seconds.
 
 - `GET /api/scores` returns the top 50.
-- `POST /api/scores` with `{ name, served, coins, combo, day }` returns your rank.
+- `POST /api/scores` with `{ name, served, coins, combo, day, level, house, face }` returns your rank.
 
-Scores are saved to `data/leaderboard.json`. Names are cleaned (max 16 characters,
-no control characters or HTML), values are range-checked, and each IP can submit
-once every 10 seconds.
+### Deploy on Vercel
 
-Settings (environment variables): `PORT` (default `8080`), `HOST`, `DATA_FILE`, and
-`TRUST_PROXY=1` when running behind a reverse proxy so rate limiting uses
-`X-Forwarded-For`.
+1. Import the repository in Vercel. No framework and no build command are needed: the game is static, and
+   `api/scores.js` becomes a serverless function.
+2. In the project, open **Storage** (or the Marketplace) and add **Upstash for Redis**. It sets
+   `KV_REST_API_URL` and `KV_REST_API_TOKEN` (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` also work).
+3. Redeploy. Until Redis is connected, the API answers 503 and the game shows the on-device board instead.
 
-To host the page somewhere static (GitHub Pages, Netlify…) and the API elsewhere,
-set `leaderboardUrl` in `js/config.js` to the full API URL; the server sends CORS
-headers. Set it to `""` to turn the public board off.
+Optional: `LEADERBOARD_KEY` changes the Redis key (default `warung-rush:scores`).
 
-> Like any browser game, scores are submitted by the client, so a determined
-> player could fake one. The server rejects impossible values, but there's no
-> anti-cheat beyond that.
+### Self-host with Node
+
+`npm start` serves the game and the API. Scores are saved to `data/leaderboard.json`. Settings
+(environment variables): `PORT` (default `8080`), `HOST`, `DATA_FILE`, and `TRUST_PROXY=1` when running
+behind a reverse proxy so rate limiting uses `X-Forwarded-For`.
+
+### Other hosts
+
+To host the page somewhere static (GitHub Pages, Netlify…) and the API elsewhere, set `leaderboardUrl`
+in `js/config.js` to the full API URL; both servers send CORS headers. Set it to `""` to turn the public
+board off.
+
+> Like any browser game, scores are submitted by the client, so a determined player could fake one. The
+> server rejects impossible values, but there's no anti-cheat beyond that.
 
 ## Project layout
 
@@ -72,12 +100,16 @@ headers. Set it to `""` to turn the public board off.
 index.html          screens and layout
 css/style.css       all styling and animation
 js/config.js        leaderboard URL
-js/data.js          products, upgrades, customers, balancing
+js/data.js          products, shelf goods, upgrades, events, houses, levels, balancing
 js/db.js            IndexedDB wrapper (memory fallback in private modes)
 js/audio.js         synthesized sound effects and music (Web Audio, no files)
 js/leaderboard.js   local + public leaderboard, offline queue
-js/game.js          the 90-second round
-js/main.js          profile, screens, shop, results, input
-server.js           static server + public leaderboard API
-test/               server tests (npm test)
+js/game.js          the 90-second day: customers, stations, shelf, cargo, race, events, character
+js/main.js          profile, hub and areas, levels, results, input
+assets/market.svg   night-market backdrop
+api/scores.js       Vercel serverless leaderboard (Upstash Redis)
+lib/scores-core.js  shared validation and ranking
+server.js           Node static server + leaderboard API (JSON file)
+vercel.json         Vercel settings
+test/               API tests (npm test)
 ```

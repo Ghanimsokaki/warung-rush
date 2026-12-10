@@ -1,4 +1,4 @@
-// App shell: profile (IndexedDB), screens, shop, leaderboard, results, input.
+// App shell: profile (IndexedDB), the hub and its areas, levels, results, input.
 (function () {
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -11,15 +11,23 @@
   function defaultProfile() {
     return {
       id: 'main',
-      version: 1,
+      version: 2,
       name: '',
       coins: 0,
       day: 1,
-      upgrades: { owned: { esteh: true, gorengan: true }, speed: {}, price: {}, g: {} },
-      stats: { rounds: 0, totalServed: 0, totalCoins: 0, bestServed: 0, bestCoins: 0, bestCombo: 0 },
+      xp: 0,
+      level: 1,
+      house: 0,
+      character: { face: WR.CHAR_FACES[0], apron: WR.APRONS[0], hat: '' },
+      custom: { owned: false, name: '', emoji: WR.CUSTOM_EMOJIS[0], style: 'snack' },
+      shelf: { kerupuk: 6, tehkotak: 6 },
+      factory: {},
+      upgrades: { owned: { esteh: true, gorengan: true, kerupuk: true, tehkotak: true }, speed: {}, price: {}, g: {} },
+      stats: { rounds: 0, totalServed: 0, totalCoins: 0, bestServed: 0, bestCoins: 0, bestCombo: 0, wins: 0 },
       settings: { sound: true },
       publicIds: [],
       lastLocalId: null,
+      welcomed: false,
     };
   }
 
@@ -29,10 +37,9 @@
       if (!(k in saved)) continue;
       const b = base[k];
       const v = saved[k];
-      if (b && typeof b === 'object' && !Array.isArray(b) && v && typeof v === 'object') base[k] = merge(b, v);
+      if (b && typeof b === 'object' && !Array.isArray(b) && v && typeof v === 'object' && !Array.isArray(v)) base[k] = merge(b, v);
       else base[k] = v;
     }
-    // keep keys that only exist in saved nested maps (e.g. upgrade levels)
     for (const k of Object.keys(saved)) if (!(k in base)) base[k] = saved[k];
     return base;
   }
@@ -41,6 +48,10 @@
     let saved = null;
     try { saved = await WR.db.get('profile', 'main'); } catch (e) { console.warn(e); }
     profile = merge(defaultProfile(), saved);
+    // Players from version 1 get the starter shelf goods too.
+    profile.upgrades.owned.kerupuk = true;
+    profile.upgrades.owned.tehkotak = true;
+    profile.level = WR.levelFromXp(profile.xp);
   }
 
   function saveProfile() {
@@ -73,7 +84,7 @@
     el.textContent = msg;
     el.className = 'toast show ' + (kind || '');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
   }
 
   function esc(s) {
@@ -91,15 +102,51 @@
     return d < 30 ? `${d}d ago` : new Date(ts).toLocaleDateString();
   }
 
+  const lvl = () => profile.level;
+  const lockTag = (L) => `<span class="lock-tag">🔒 Level ${L}</span>`;
+  const shelfCap = () => WR.SHELF_BASE_CAP + 4 * (profile.upgrades.g.shelf || 0);
+
+  function xpProgress() {
+    const L = profile.level;
+    if (L >= WR.MAX_LEVEL) return { frac: 1, text: 'MAX LEVEL' };
+    const a = WR.levelXp(L);
+    const b = WR.levelXp(L + 1);
+    return { frac: (profile.xp - a) / (b - a), text: `${profile.xp - a} / ${b - a} XP` };
+  }
+
+  function nextUnlock() {
+    const L = profile.level + 1;
+    if (L > WR.MAX_LEVEL) return null;
+    const u = WR.LEVEL_UNLOCKS[L].find((x) => x.kind !== 'rep') || WR.LEVEL_UNLOCKS[L][0];
+    return { L, u };
+  }
+
+  function paintChef(el, ch) {
+    el.querySelector('.chef-face').textContent = ch.face;
+    el.querySelector('.chef-hat').textContent = ch.hat || '';
+    el.style.setProperty('--apron', ch.apron);
+  }
+
   // ---------------------------------------------------------------- screens
+  const renderers = {
+    'screen-hub': renderHub,
+    'screen-shop': renderShop,
+    'screen-shelf': renderShelf,
+    'screen-factory': renderFactory,
+    'screen-house': renderHouse,
+    'screen-levels': renderLevels,
+    'screen-character': renderCharacter,
+    'screen-board': renderBoard,
+  };
+
   function show(id, push = true) {
     const current = $$('.screen').find((s) => !s.classList.contains('hidden'));
     if (push && current && current.id !== id) screenStack.push(current.id);
     $$('.screen').forEach((s) => s.classList.toggle('hidden', s.id !== id));
-    document.body.classList.toggle('menu-open', !!id);
-    if (id === 'screen-title') { screenStack.length = 0; refreshTitle(); }
-    if (id === 'screen-shop') renderShop();
-    if (id === 'screen-board') renderBoard();
+    document.body.classList.add('menu-open');
+    if (id === 'screen-hub') screenStack.length = 0;
+    refreshCoins();
+    if (renderers[id]) renderers[id]();
   }
 
   function hideScreens() {
@@ -109,19 +156,64 @@
 
   function back() {
     WR.audio.sfx.click();
-    show(screenStack.pop() || 'screen-title', false);
+    show(screenStack.pop() || 'screen-hub', false);
   }
 
-  function refreshTitle() {
-    $('#name-input').value = profile.name;
-    $('#title-coins').textContent = profile.coins;
-    $('#title-best').textContent = profile.stats.bestServed;
-    $('#title-day').textContent = profile.day;
+  function refreshCoins() {
+    $$('.coins-now').forEach((el) => (el.textContent = profile.coins));
+    $('#hub-coins').textContent = profile.coins;
+  }
+
+  // ---------------------------------------------------------------- hub
+  function renderHub() {
+    const ch = profile.character;
+    $('#hub-avatar .av-face').textContent = ch.face;
+    $('#hub-avatar .av-hat').textContent = ch.hat || '';
+    $('#hub-avatar').style.setProperty('--apron', ch.apron);
+    $('#hub-name').textContent = profile.name || 'New Juragan';
+    $('#hub-level').textContent = profile.level;
+    const xp = xpProgress();
+    $('#hub-xp-fill').style.transform = `scaleX(${xp.frac})`;
+    $('#hub-xp-text').textContent = xp.text;
+    $('#hub-day').textContent = profile.day;
     $('#hud-day').textContent = profile.day;
     $('#sign-name').textContent = (profile.name || 'Rush').toUpperCase();
+    $('#btn-open').classList.remove('flipped');
+
+    const soldOut = WR.SHELF.filter((it) => profile.upgrades.owned[it.id] && !(profile.shelf[it.id] > 0)).length;
+    $('#badge-shelf').textContent = soldOut ? `${soldOut} sold out` : '';
+    const affordable = countAffordable();
+    $('#badge-shop').textContent = affordable ? `${affordable} to buy` : '';
+    $('#area-house').textContent = WR.HOUSES[profile.house].icon;
+    $('#house-sub').textContent = WR.HOUSES[profile.house].name;
+    const nextHouse = WR.HOUSES[profile.house + 1];
+    $('#badge-house').textContent = nextHouse && lvl() >= nextHouse.level && profile.coins >= nextHouse.cost ? 'upgrade!' : '';
+    const fac = lvl() >= WR.CUSTOM_LEVEL;
+    $('#factory-sub').textContent = fac ? (profile.custom.owned ? `${profile.custom.emoji} ${profile.custom.name}` : 'Make your own product') : `🔒 Level ${WR.CUSTOM_LEVEL}`;
+    $('#badge-factory').textContent = fac && !profile.custom.owned ? 'new!' : '';
+    const nu = nextUnlock();
+    $('#levels-sub').textContent = nu ? `Lv ${nu.L}: ${nu.u.icon} ${nu.u.text.replace(/^[^:]+: /, '')}` : 'All unlocked!';
+    const st = profile.stats;
+    $('#hub-stats').innerHTML = `
+      <span>🏆 Best day <b>${st.bestServed}</b></span>
+      <span>👥 Total served <b>${st.totalServed}</b></span>
+      <span>🥇 Races won <b>${st.wins || 0}</b></span>
+      <span>🔥 Best combo <b>${st.bestCombo}</b></span>`;
     if (!WR.Game.running) WR.Game.preview(profile);
   }
 
+  function countAffordable() {
+    let n = 0;
+    const up = profile.upgrades;
+    for (const p of WR.PRODUCTS) if (!up.owned[p.id] && lvl() >= p.level && profile.coins >= p.cost) n++;
+    for (const u of WR.GLOBAL_UPGRADES) {
+      const l = up.g[u.id] || 0;
+      if (l < u.costs.length && lvl() >= u.level && profile.coins >= u.costs[l]) n++;
+    }
+    return n;
+  }
+
+  // ---------------------------------------------------------------- confirm
   let confirmCb = null;
   function confirmBox(title, text, yesLabel, cb) {
     $('#confirm-title').textContent = title;
@@ -132,26 +224,58 @@
   }
 
   // ---------------------------------------------------------------- play
-  function play() {
+  let starting = false;
+  async function play() {
+    if (starting || WR.Game.running) return;
+    starting = true;
     WR.audio.unlock();
-    let name = cleanName($('#name-input').value || profile.name);
-    if (!name) {
-      name = funName();
-      toast(`No name? You're "${name}" for now — change it on the title screen.`);
+    if (!profile.name) {
+      profile.name = funName();
+      toast(`You're "${profile.name}" for now — rename yourself in Character.`);
     }
-    profile.name = name;
     saveProfile();
-    $('#sign-name').textContent = name.toUpperCase();
+    if (!$('#screen-hub').classList.contains('hidden')) {
+      $('#btn-open').classList.add('flipped');
+      WR.audio.sfx.buy();
+      await new Promise((r) => setTimeout(r, 650));
+    }
+    let top = null;
+    try {
+      const cached = await WR.db.get('cache', 'public');
+      top = cached && cached.value && cached.value[0];
+    } catch (_) {}
+    $('#sign-name').textContent = profile.name.toUpperCase();
     $('#hud-day').textContent = profile.day;
     hideScreens();
-    WR.Game.start(profile, { onEnd: onRoundEnd });
+    starting = false;
+    WR.Game.start(profile, { onEnd: onRoundEnd }, { best: profile.stats.bestServed, top });
   }
 
   async function onRoundEnd(r) {
     const dayPlayed = profile.day;
     const prevBest = profile.stats.bestServed;
-    profile.coins += r.coins;
+    const prevLevel = profile.level;
+
+    const podiumPct = r.served > 0 ? [0.25, 0.15, 0.05][r.place - 1] || 0 : 0;
+    const raceBonus = Math.round(r.coins * podiumPct);
+    const xpGain = r.served + (r.served > 0 ? [5, 3, 1][r.place - 1] || 0 : 0);
+
+    profile.coins = Math.max(0, profile.coins + r.coins + raceBonus - r.spent);
     profile.day += 1;
+    profile.xp += xpGain;
+    profile.level = WR.levelFromXp(profile.xp);
+    Object.assign(profile.shelf, r.shelf);
+
+    // Factory lines produce overnight.
+    const made = [];
+    for (const it of WR.SHELF) {
+      const l = profile.factory[it.id] || 0;
+      if (!l || !profile.upgrades.owned[it.id]) continue;
+      const before = profile.shelf[it.id] || 0;
+      profile.shelf[it.id] = Math.min(shelfCap(), before + WR.factoryOutput(l));
+      if (profile.shelf[it.id] > before) made.push(`${it.emoji}+${profile.shelf[it.id] - before}`);
+    }
+
     const st = profile.stats;
     st.rounds++;
     st.totalServed += r.served;
@@ -159,14 +283,18 @@
     st.bestServed = Math.max(st.bestServed, r.served);
     st.bestCoins = Math.max(st.bestCoins, r.coins);
     st.bestCombo = Math.max(st.bestCombo, r.combo);
+    if (r.place === 1 && r.served > 0) st.wins = (st.wins || 0) + 1;
 
     const entry = {
       name: profile.name,
       served: r.served,
-      coins: r.coins,
+      coins: r.coins + raceBonus,
       combo: r.combo,
       lost: r.lost,
       day: dayPlayed,
+      level: profile.level,
+      house: profile.house,
+      face: profile.character.face,
       date: Date.now(),
     };
     let local = null;
@@ -176,20 +304,41 @@
     } catch (e) { console.warn(e); }
     await saveProfile();
 
-    // Results screen
+    // ---- results screen
     const record = r.served > prevBest && r.served > 0;
     $('#res-title').textContent = `Day ${dayPlayed} done!`;
     $('#res-record').classList.toggle('hidden', !record);
-    $('#res-coins').textContent = r.coins;
+    $('#res-coins').textContent = r.coins + raceBonus;
+    $('#res-spent').textContent = r.spent;
     $('#res-combo').textContent = r.combo;
     $('#res-lost').textContent = r.lost;
-    $('#res-vip').textContent = r.vip;
     $('#hud-day').textContent = profile.day;
     countUp($('#res-served'), r.served);
+
+    const medals = ['🥇', '🥈', '🥉'];
+    $('#res-podium').innerHTML =
+      `<div class="podium-title">🏁 Race: <b>${ordinal(r.place)}</b> of ${r.racers}</div>` +
+      r.raceLine.slice(0, 4).map((x, i) => `<div class="podium-row ${x.you ? 'you' : ''}"><span>${medals[i] || i + 1}</span><span>${x.icon}</span><span class="pn">${esc(x.name)}</span><b>${x.count}</b></div>`).join('');
+
+    $('#res-level').textContent = profile.level;
+    const xp = xpProgress();
+    $('#res-xp-fill').style.transform = `scaleX(${xp.frac})`;
+    $('#res-xp').textContent = `+${xpGain} XP`;
+
+    const notes = [];
+    if (raceBonus) notes.push(`🏆 Podium bonus <b>+${raceBonus}</b> coins`);
+    if (r.events && r.events.length) notes.push(`🎲 Events: ${r.events.map((id) => WR.EVENTS.find((e) => e.id === id).icon).join(' ')}`);
+    if (made.length) notes.push(`🏭 Made overnight: ${made.join(' ')}`);
+    const soldOut = WR.SHELF.filter((it) => profile.upgrades.owned[it.id] && !(profile.shelf[it.id] > 0));
+    if (soldOut.length) notes.push(`🗄️ Sold out: ${soldOut.map((it) => it.emoji).join(' ')} — restock at the Shelf`);
+    $('#res-notes').innerHTML = notes.map((n) => `<span>${n}</span>`).join('');
+
     show('screen-results', false);
     screenStack.length = 0;
     if (record) setTimeout(() => WR.audio.sfx.record(), 500);
+    if (profile.level > prevLevel) setTimeout(() => showLevelUp(prevLevel, profile.level), 900);
 
+    // ---- leaderboards
     const rankEl = $('#res-rank');
     const localTxt = local ? `📱 #${local.rank} of ${local.total} on this device` : '';
     if (r.served === 0) {
@@ -197,12 +346,13 @@
       return;
     }
     if (!WR.leaderboard.publicAvailable()) {
-      rankEl.innerHTML = `${localTxt}<br><small>Public leaderboard is offline (run <code>npm start</code> to host it).</small>`;
+      rankEl.innerHTML = `${localTxt}<br><small>Public leaderboard is offline here.</small>`;
       return;
     }
     rankEl.innerHTML = `${localTxt}<br><small>🌏 Submitting to the public leaderboard…</small>`;
     const res = await WR.leaderboard.submitPublic({
       name: entry.name, served: entry.served, coins: entry.coins, combo: entry.combo, day: entry.day,
+      level: entry.level, house: entry.house, face: entry.face,
     });
     if (res.ok) {
       if (res.id != null) WR.onPublicIds([res.id]);
@@ -216,6 +366,19 @@
     }
   }
 
+  function ordinal(n) {
+    return n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+  }
+
+  function showLevelUp(from, to) {
+    const items = [];
+    for (let L = from + 1; L <= to; L++) WR.LEVEL_UNLOCKS[L].forEach((u) => items.push({ L, ...u }));
+    $('#lu-level').textContent = to;
+    $('#lu-list').innerHTML = items.map((u) => `<li><span>${u.icon}</span>${esc(u.text)}<small>Lv ${u.L}</small></li>`).join('');
+    WR.audio.sfx.record();
+    show('screen-levelup');
+  }
+
   function countUp(el, to) {
     const start = performance.now();
     const dur = Math.min(1200, 300 + to * 30);
@@ -227,100 +390,260 @@
     requestAnimationFrame(step);
   }
 
-  // ---------------------------------------------------------------- shop
-  function pips(lvl, max) {
-    return `<span class="pips">${Array.from({ length: max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</span>`;
+  // ---------------------------------------------------------------- computer (shop)
+  function pips(l, max) {
+    return `<span class="pips">${Array.from({ length: max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>`;
   }
 
-  function buyBtn(key, cost, label) {
+  function buyBtn(key, cost, label, needLevel) {
+    if (needLevel && lvl() < needLevel) return lockTag(needLevel);
     const can = profile.coins >= cost;
-    return `<button class="buy ${can ? '' : 'cant'}" data-buy="${key}" data-cost="${cost}">${label ? `<span>${label}</span>` : ''}<b>🪙 ${cost}</b></button>`;
+    return `<button class="buy ${can ? '' : 'cant'}" data-buy="${key}">${label ? `<span>${label}</span>` : ''}<b>🪙 ${cost}</b></button>`;
+  }
+
+  function productCard(p) {
+    const up = profile.upgrades;
+    const P = WR.PRODUCT_UPGRADES;
+    const sl = up.speed[p.id] || 0;
+    const pl = up.price[p.id] || 0;
+    const t = (l) => (p.time * Math.pow(P.speed.factor, l)).toFixed(1);
+    const pr = (l) => Math.round(p.price * (1 + P.price.bonus * l) * 10) / 10;
+    return `<div class="shop-item ${p.custom ? 'custom' : ''}">
+      <div class="si-emoji">${p.emoji}</div>
+      <div class="si-body">
+        <div class="si-title">${esc(p.name)} <small>${p.custom ? '✨ your product' : p.equip}${p.batch > 1 ? ` · makes ${p.batch}` : ''}</small></div>
+        <div class="up-row">
+          <div class="up-info"><span class="up-label">${P.speed.icon} Speed ${t(sl)}s${sl < P.speed.max ? ` → ${t(sl + 1)}s` : ''}</span>${pips(sl, P.speed.max)}</div>
+          ${sl < P.speed.max ? buyBtn('speed:' + p.id, WR.productUpgradeCost(p, 'speed', sl)) : '<span class="maxed">MAX</span>'}
+        </div>
+        <div class="up-row">
+          <div class="up-info"><span class="up-label">${P.price.icon} Recipe 🪙${pr(pl)}${pl < P.price.max ? ` → ${pr(pl + 1)}` : ''}</span>${pips(pl, P.price.max)}</div>
+          ${pl < P.price.max ? buyBtn('price:' + p.id, WR.productUpgradeCost(p, 'price', pl)) : '<span class="maxed">MAX</span>'}
+        </div>
+      </div></div>`;
   }
 
   function renderShop() {
-    $('#shop-coins').textContent = profile.coins;
     const up = profile.upgrades;
-    const P = WR.PRODUCT_UPGRADES;
-
-    $('#shop-products').innerHTML = WR.PRODUCTS.map((p) => {
-      const owned = !!up.owned[p.id];
-      if (!owned) {
-        return `<div class="shop-item locked">
-          <div class="si-emoji">${p.emoji}<span class="lock">🔒</span></div>
-          <div class="si-body">
-            <div class="si-title">${p.name} <small>sells for 🪙${p.price}${p.batch > 1 ? ` · makes ${p.batch}` : ''}</small></div>
-            <div class="si-desc">Buy a <b>${p.equip}</b> to make and sell ${p.name}.</div>
-            ${buyBtn('own:' + p.id, p.cost, 'Buy ' + p.equip)}
-          </div></div>`;
-      }
-      const sl = up.speed[p.id] || 0;
-      const pl = up.price[p.id] || 0;
-      const t = (l) => (p.time * Math.pow(P.speed.factor, l)).toFixed(1);
-      const pr = (l) => Math.round(p.price * (1 + P.price.bonus * l) * 10) / 10;
-      return `<div class="shop-item">
-        <div class="si-emoji">${p.emoji}</div>
+    $('#shop-products').innerHTML = WR.allProducts(profile).map((p) => {
+      if (up.owned[p.id]) return productCard(p);
+      const locked = lvl() < p.level;
+      return `<div class="shop-item locked">
+        <div class="si-emoji">${p.emoji}<span class="lock">${locked ? '🔒' : '🛒'}</span></div>
         <div class="si-body">
-          <div class="si-title">${p.name} <small>${p.equip}${p.batch > 1 ? ` · makes ${p.batch}` : ''}</small></div>
-          <div class="up-row">
-            <div class="up-info"><span class="up-label">${P.speed.icon} Speed ${t(sl)}s${sl < P.speed.max ? ` → ${t(sl + 1)}s` : ''}</span>${pips(sl, P.speed.max)}</div>
-            ${sl < P.speed.max ? buyBtn('speed:' + p.id, WR.productUpgradeCost(p, 'speed', sl)) : '<span class="maxed">MAX</span>'}
-          </div>
-          <div class="up-row">
-            <div class="up-info"><span class="up-label">${P.price.icon} Recipe 🪙${pr(pl)}${pl < P.price.max ? ` → ${pr(pl + 1)}` : ''}</span>${pips(pl, P.price.max)}</div>
-            ${pl < P.price.max ? buyBtn('price:' + p.id, WR.productUpgradeCost(p, 'price', pl)) : '<span class="maxed">MAX</span>'}
-          </div>
+          <div class="si-title">${p.name} <small>sells for 🪙${p.price}${p.batch > 1 ? ` · makes ${p.batch}` : ''}</small></div>
+          <div class="si-desc">Buy a <b>${p.equip}</b> to cook and sell ${p.name}.</div>
+          ${buyBtn('own:' + p.id, p.cost, 'Buy ' + p.equip, p.level)}
         </div></div>`;
     }).join('');
 
     $('#shop-global').innerHTML = WR.GLOBAL_UPGRADES.map((u) => {
-      const lvl = up.g[u.id] || 0;
+      const l = up.g[u.id] || 0;
       const max = u.costs.length;
-      return `<div class="shop-item">
+      const locked = lvl() < u.level;
+      return `<div class="shop-item ${locked ? 'locked' : ''}">
         <div class="si-emoji">${u.icon}</div>
         <div class="si-body">
-          <div class="si-title">${u.name} ${pips(lvl, max)}</div>
-          <div class="si-desc">${u.desc(lvl)}${lvl < max ? `<br><span class="next">Next: ${u.desc(lvl + 1)}</span>` : ''}</div>
-          ${lvl < max ? buyBtn('g:' + u.id, u.costs[lvl], lvl ? 'Upgrade' : 'Buy') : '<span class="maxed">MAX LEVEL</span>'}
+          <div class="si-title">${u.name} ${pips(l, max)}</div>
+          <div class="si-desc">${u.desc(l)}${l < max ? `<br><span class="next">Next: ${u.desc(l + 1)}</span>` : ''}</div>
+          ${l < max ? buyBtn('g:' + u.id, u.costs[l], l ? 'Upgrade' : 'Buy', u.level) : '<span class="maxed">MAX LEVEL</span>'}
         </div></div>`;
     }).join('');
   }
 
+  // ---------------------------------------------------------------- shelf
+  function renderShelf() {
+    const cap = shelfCap();
+    $('#shelf-list').innerHTML = WR.SHELF.map((it) => {
+      if (!profile.upgrades.owned[it.id]) {
+        const locked = lvl() < it.level;
+        return `<div class="shop-item locked">
+          <div class="si-emoji">${it.emoji}<span class="lock">${locked ? '🔒' : '🤝'}</span></div>
+          <div class="si-body">
+            <div class="si-title">${it.name} <small>buy 🪙${it.wholesale} · sell 🪙${it.price}</small></div>
+            <div class="si-desc">Sign a deal with a supplier to sell ${it.name}. The first crate is free.</div>
+            ${buyBtn('sup:' + it.id, it.cost, 'Sign supplier', it.level)}
+          </div></div>`;
+      }
+      const stock = profile.shelf[it.id] || 0;
+      const room = cap - stock;
+      return `<div class="shop-item ${stock ? '' : 'soldout'}">
+        <div class="si-emoji">${it.emoji}</div>
+        <div class="si-body">
+          <div class="si-title">${it.name} <small>buy 🪙${it.wholesale} · sell 🪙${it.price}</small></div>
+          <div class="stockbar"><i style="transform:scaleX(${stock / cap})"></i><span>${stock ? `${stock} / ${cap} in stock` : 'SOLD OUT'}</span></div>
+          ${room <= 0 ? '<span class="maxed">SHELF FULL</span>' : buyBtn('crate:' + it.id, WR.crateCost(it), `📦 Crate +${Math.min(WR.CRATE_SIZE, room)}`)}
+        </div></div>`;
+    }).join('');
+  }
+
+  // ---------------------------------------------------------------- factory
+  function renderFactory() {
+    const c = profile.custom;
+    const box = $('#factory-custom');
+    if (lvl() < WR.CUSTOM_LEVEL) {
+      box.innerHTML = `<div class="shop-item locked wide"><div class="si-emoji">🏭<span class="lock">🔒</span></div><div class="si-body"><div class="si-title">Signature Kitchen</div><div class="si-desc">Reach level ${WR.CUSTOM_LEVEL} to design your own product.</div>${lockTag(WR.CUSTOM_LEVEL)}</div></div>`;
+    } else if (!c.owned) {
+      box.innerHTML = `<div class="shop-item wide"><div class="si-emoji">✨</div><div class="si-body"><div class="si-title">Build a Signature Kitchen</div><div class="si-desc">Invent a product only your warung sells. You pick its name, look and style, and it gets its own cooking station.</div>${buyBtn('custom:build', WR.CUSTOM_COST, 'Build it')}</div></div>`;
+    } else {
+      const styles = Object.entries(WR.CUSTOM_STYLES)
+        .map(([k, v]) => `<button class="style-btn ${c.style === k ? 'on' : ''}" data-style="${k}"><b>${v.label}</b><small>${v.desc}<br>${v.time}s · 🪙${v.price}${v.batch > 1 ? ` · x${v.batch}` : ''}</small></button>`)
+        .join('');
+      box.innerHTML = `<div class="designer">
+        <div class="designer-preview"><span class="dp-emoji">${c.emoji}</span><b>${esc(c.name || 'Signature Dish')}</b><small>on sale at your warung</small></div>
+        <div class="designer-form">
+          <label class="name-field"><span>Product name</span><input id="custom-name" maxlength="16" value="${esc(c.name)}" placeholder="e.g. Es Doger Budi" /></label>
+          <div class="pick-label">Look</div>
+          <div class="pick-grid small">${WR.CUSTOM_EMOJIS.map((e) => `<button class="pick ${c.emoji === e ? 'on' : ''}" data-cemoji="${e}">${e}</button>`).join('')}</div>
+          <div class="pick-label">Style</div>
+          <div class="styles">${styles}</div>
+        </div></div>`;
+    }
+
+    const lines = $('#factory-lines');
+    if (lvl() < WR.FACTORY_LEVEL) {
+      lines.innerHTML = `<div class="shop-item locked wide"><div class="si-emoji">⚙️<span class="lock">🔒</span></div><div class="si-body"><div class="si-title">Production lines</div><div class="si-desc">Reach level ${WR.FACTORY_LEVEL} to build lines that make shelf goods for free every night.</div>${lockTag(WR.FACTORY_LEVEL)}</div></div>`;
+      return;
+    }
+    lines.innerHTML = WR.SHELF.filter((it) => profile.upgrades.owned[it.id]).map((it) => {
+      const l = profile.factory[it.id] || 0;
+      return `<div class="shop-item">
+        <div class="si-emoji">${it.emoji}</div>
+        <div class="si-body">
+          <div class="si-title">${it.name} line ${pips(l, WR.FACTORY_MAX)}</div>
+          <div class="si-desc">${l ? `Makes <b>${WR.factoryOutput(l)}</b> every night` : 'Not built yet'}${l < WR.FACTORY_MAX ? ` <span class="next">→ ${WR.factoryOutput(l + 1)}</span>` : ''}</div>
+          ${l < WR.FACTORY_MAX ? buyBtn('line:' + it.id, WR.factoryCost(it, l), l ? 'Upgrade' : 'Build line') : '<span class="maxed">MAX</span>'}
+        </div></div>`;
+    }).join('');
+  }
+
+  // ---------------------------------------------------------------- house
+  function renderHouse() {
+    const h = WR.HOUSES[profile.house];
+    $('#house-big').textContent = h.icon;
+    $('#house-name').textContent = h.name;
+    $('#house-bonus').textContent = profile.house ? `+${Math.round(profile.house * WR.HOUSE_BONUS * 100)}% coins from every sale` : 'Upgrade your house for a bonus on every sale';
+    $('#house-list').innerHTML = WR.HOUSES.map((x, i) => {
+      let right;
+      if (i <= profile.house) right = i === profile.house ? '<span class="maxed">YOU LIVE HERE</span>' : '<span class="owned">✔ lived here</span>';
+      else if (i > profile.house + 1) right = lvl() < x.level ? lockTag(x.level) : `<span class="lock-tag">after ${WR.HOUSES[i - 1].icon}</span>`;
+      else right = buyBtn('house:' + i, x.cost, 'Move in', x.level);
+      return `<div class="house-row ${i === profile.house ? 'current' : ''} ${i > profile.house ? 'future' : ''}">
+        <span class="hr-icon">${x.icon}</span>
+        <span class="hr-text"><b>${x.name}</b><small>+${Math.round(i * WR.HOUSE_BONUS * 100)}% coins · Level ${x.level}</small></span>
+        ${right}
+      </div>`;
+    }).join('');
+  }
+
+  // ---------------------------------------------------------------- levels
+  function renderLevels() {
+    $('#levels-level').textContent = profile.level;
+    $('#levels-xp').textContent = profile.xp;
+    const road = $('#level-road');
+    road.innerHTML = Array.from({ length: WR.MAX_LEVEL }, (_, i) => {
+      const L = i + 1;
+      const state = L < profile.level ? 'done' : L === profile.level ? 'current' : 'future';
+      return `<li class="${state}">
+        <span class="lr-num">${L}</span>
+        <span class="lr-items">${WR.LEVEL_UNLOCKS[L].map((u) => `<span class="lr-item">${u.icon} ${esc(u.text)}</span>`).join('')}</span>
+        <span class="lr-xp">${state === 'future' ? WR.levelXp(L) + ' XP' : '✔'}</span>
+      </li>`;
+    }).join('');
+    const cur = road.querySelector('.current');
+    if (cur) setTimeout(() => cur.scrollIntoView({ block: 'center' }), 30);
+  }
+
+  // ---------------------------------------------------------------- character
+  function renderCharacter() {
+    const ch = profile.character;
+    const input = $('#name-input');
+    if (document.activeElement !== input) input.value = profile.name;
+    paintChef($('#char-preview'), ch);
+    $('#pick-face').innerHTML = WR.CHAR_FACES.map((f) => `<button class="pick ${ch.face === f ? 'on' : ''}" data-face="${f}">${f}</button>`).join('');
+    $('#pick-apron').innerHTML = WR.APRONS.map((c) => `<button class="pick swatch ${ch.apron === c ? 'on' : ''}" data-apron="${c}" style="--c:${c}" aria-label="Apron color"></button>`).join('');
+    $('#pick-hat').innerHTML = WR.HATS.map((h) => {
+      const locked = lvl() < h.level;
+      return `<button class="pick ${ch.hat === h.icon ? 'on' : ''} ${locked ? 'locked' : ''}" data-hat="${h.icon}" data-level="${h.level}" title="${h.name}${locked ? ' (level ' + h.level + ')' : ''}">${h.icon || '🚫'}${locked ? `<small>Lv${h.level}</small>` : ''}</button>`;
+    }).join('');
+  }
+
+  // ---------------------------------------------------------------- buying
   function buy(key) {
     const [kind, id] = key.split(':');
     const up = profile.upgrades;
-    let cost;
-    let label;
+    let cost = 0;
+    let label = '';
+    let apply = null;
+    let needLevel = 1;
+
     if (kind === 'own') {
       const p = WR.PRODUCTS.find((x) => x.id === id);
-      if (up.owned[id]) return;
-      cost = p.cost;
-      label = `${p.equip}! You can now make ${p.emoji} ${p.name}`;
+      if (!p || up.owned[id]) return;
+      cost = p.cost; needLevel = p.level;
+      label = `${p.equip}! You can now cook ${p.emoji} ${p.name}`;
+      apply = () => (up.owned[id] = true);
     } else if (kind === 'speed' || kind === 'price') {
-      const p = WR.PRODUCTS.find((x) => x.id === id);
-      const lvl = up[kind][id] || 0;
-      if (lvl >= WR.PRODUCT_UPGRADES[kind].max) return;
-      cost = WR.productUpgradeCost(p, kind, lvl);
-      label = `${p.name}: ${WR.PRODUCT_UPGRADES[kind].label} Lv ${lvl + 1}`;
+      const p = WR.allProducts(profile).find((x) => x.id === id);
+      const l = up[kind][id] || 0;
+      if (!p || l >= WR.PRODUCT_UPGRADES[kind].max) return;
+      cost = WR.productUpgradeCost(p, kind, l);
+      label = `${p.name}: ${WR.PRODUCT_UPGRADES[kind].label} Lv ${l + 1}`;
+      apply = () => (up[kind][id] = l + 1);
     } else if (kind === 'g') {
       const u = WR.GLOBAL_UPGRADES.find((x) => x.id === id);
-      const lvl = up.g[id] || 0;
-      if (lvl >= u.costs.length) return;
-      cost = u.costs[lvl];
-      label = `${u.name} Lv ${lvl + 1}`;
-    }
-    if (profile.coins < cost) {
-      WR.audio.sfx.nope();
-      toast(`Need 🪙${cost - profile.coins} more coins`, 'bad');
-      return;
-    }
+      const l = up.g[id] || 0;
+      if (!u || l >= u.costs.length) return;
+      cost = u.costs[l]; needLevel = u.level;
+      label = `${u.name} Lv ${l + 1}`;
+      apply = () => (up.g[id] = l + 1);
+    } else if (kind === 'sup') {
+      const it = WR.SHELF.find((x) => x.id === id);
+      if (!it || up.owned[id]) return;
+      cost = it.cost; needLevel = it.level;
+      label = `Supplier deal: ${it.emoji} ${it.name} (+${WR.CRATE_SIZE} free)`;
+      apply = () => { up.owned[id] = true; profile.shelf[id] = WR.CRATE_SIZE; };
+    } else if (kind === 'crate') {
+      const it = WR.SHELF.find((x) => x.id === id);
+      const room = shelfCap() - (profile.shelf[id] || 0);
+      if (!it || room <= 0) return;
+      cost = WR.crateCost(it);
+      label = `📦 ${Math.min(WR.CRATE_SIZE, room)} × ${it.emoji} ${it.name} on the shelf`;
+      apply = () => (profile.shelf[id] = Math.min(shelfCap(), (profile.shelf[id] || 0) + WR.CRATE_SIZE));
+    } else if (kind === 'line') {
+      const it = WR.SHELF.find((x) => x.id === id);
+      const l = profile.factory[id] || 0;
+      if (!it || l >= WR.FACTORY_MAX) return;
+      cost = WR.factoryCost(it, l); needLevel = WR.FACTORY_LEVEL;
+      label = `${it.name} production line Lv ${l + 1}`;
+      apply = () => (profile.factory[id] = l + 1);
+    } else if (kind === 'custom') {
+      if (profile.custom.owned) return;
+      cost = WR.CUSTOM_COST; needLevel = WR.CUSTOM_LEVEL;
+      label = 'Signature Kitchen built! Now design your product';
+      apply = () => {
+        profile.custom.owned = true;
+        profile.custom.name = profile.custom.name || `${(profile.name || 'Juragan').split(' ')[0]} Special`.slice(0, 16);
+        up.owned.custom = true;
+      };
+    } else if (kind === 'house') {
+      const i = Number(id);
+      if (i !== profile.house + 1 || !WR.HOUSES[i]) return;
+      cost = WR.HOUSES[i].cost; needLevel = WR.HOUSES[i].level;
+      label = `Welcome home: ${WR.HOUSES[i].icon} ${WR.HOUSES[i].name}`;
+      apply = () => (profile.house = i);
+    } else return;
+
+    if (lvl() < needLevel) { WR.audio.sfx.nope(); toast(`Reach level ${needLevel} first`, 'bad'); return; }
+    if (profile.coins < cost) { WR.audio.sfx.nope(); toast(`Need 🪙${cost - profile.coins} more coins`, 'bad'); return; }
     profile.coins -= cost;
-    if (kind === 'own') up.owned[id] = true;
-    else if (kind === 'g') up.g[id] = (up.g[id] || 0) + 1;
-    else up[kind][id] = (up[kind][id] || 0) + 1;
+    apply();
     saveProfile();
     WR.audio.sfx.buy();
-    toast('Bought ' + label, 'good');
-    renderShop();
+    toast('✔ ' + label, 'good');
+    refreshCoins();
+    const cur = $$('.screen').find((s) => !s.classList.contains('hidden'));
+    if (cur && renderers[cur.id]) renderers[cur.id]();
     WR.Game.preview(profile);
   }
 
@@ -335,17 +658,17 @@
 
     if (boardTab === 'local') {
       rows = await WR.leaderboard.local(50);
-      status.textContent = 'Every round you play on this device, saved in your browser (IndexedDB).';
+      status.textContent = 'Every day you played on this device, saved in your browser (IndexedDB).';
       mine = (r) => r.id === profile.lastLocalId;
     } else {
       status.textContent = 'Connecting to the public leaderboard…';
       const res = await WR.leaderboard.fetchPublic();
-      if (boardTab !== 'public') return; // user switched tabs meanwhile
+      if (boardTab !== 'public') return;
       rows = res.scores;
       const ids = new Set(profile.publicIds || []);
       mine = (r) => ids.has(r.id);
-      if (res.live) status.innerHTML = '<span class="dot live"></span> Live — top players from everyone running this server.';
-      else if (res.error === 'unavailable') status.innerHTML = '<span class="dot off"></span> Public leaderboard is off here. Host the game with <code>npm start</code> to share scores.';
+      if (res.live) status.innerHTML = '<span class="dot live"></span> Live: the best single days from every player.';
+      else if (res.error === 'unavailable') status.innerHTML = '<span class="dot off"></span> The public leaderboard needs the game to be hosted (npm start or Vercel).';
       else status.innerHTML = `<span class="dot off"></span> Offline — ${res.at ? `showing the copy from ${timeAgo(res.at)}` : 'no saved copy yet'}.`;
     }
 
@@ -355,13 +678,16 @@
     }
     const medal = ['🥇', '🥈', '🥉'];
     list.innerHTML = rows
-      .map((r, i) => `<li class="${mine(r) ? 'me' : ''} ${i < 3 ? 'top' : ''}">
+      .map((r, i) => {
+        const house = WR.HOUSES[r.house] && r.house ? ` <span title="${WR.HOUSES[r.house].name}">${WR.HOUSES[r.house].icon}</span>` : '';
+        return `<li class="${mine(r) ? 'me' : ''} ${i < 3 ? 'top' : ''}">
         <span class="rank">${medal[i] || i + 1}</span>
-        <span class="who">${esc(r.name)}<small>${timeAgo(r.date)}${r.combo ? ` · 🔥${r.combo}` : ''}</small></span>
+        <span class="who"><span class="who-face">${esc(r.face || '🧑🏽')}</span><span class="who-text">${esc(r.name)}${house}<small>${timeAgo(r.date)}${r.combo ? ` · 🔥${r.combo}` : ''} · day ${r.day || 1}</small></span></span>
         <span class="served">${r.served}</span>
         <span class="coins">${r.coins}</span>
-        <span class="day">${r.day || '-'}</span>
-      </li>`)
+        <span class="day">${r.level || '-'}</span>
+      </li>`;
+      })
       .join('');
     const me = list.querySelector('.me');
     if (me) me.scrollIntoView({ block: 'nearest' });
@@ -375,9 +701,8 @@
     for (let i = 0; i < n; i++) {
       const b = document.createElement('i');
       const x = (i + 0.5) / n;
-      const sag = Math.sin(x * Math.PI * 3) * 10 + 14;
       b.style.left = x * 100 + '%';
-      b.style.top = sag + 'px';
+      b.style.top = Math.sin(x * Math.PI * 3) * 10 + 14 + 'px';
       b.style.setProperty('--c', colors[i % colors.length]);
       b.style.animationDelay = (Math.random() * 2).toFixed(2) + 's';
       wrap.appendChild(b);
@@ -401,54 +726,77 @@
   }
 
   function bind() {
-    $('#btn-play').addEventListener('click', play);
-    $('#btn-shop-play').addEventListener('click', play);
-    $('#btn-board-play').addEventListener('click', play);
+    $('#btn-open').addEventListener('click', play);
     $('#btn-res-again').addEventListener('click', play);
-    $('#btn-shop').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-shop'); });
-    $('#btn-res-shop').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-shop'); });
-    $('#btn-board').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-board'); });
     $('#btn-res-board').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-board'); });
-    $('#btn-help').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-help'); });
-    $('#btn-res-home').addEventListener('click', () => show('screen-title'));
+    $('#btn-res-home').addEventListener('click', () => show('screen-hub'));
+    $('#hub-me').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-character'); });
+    $$('[data-go]').forEach((b) => b.addEventListener('click', () => { WR.audio.sfx.click(); show(b.dataset.go); }));
     $$('[data-back]').forEach((b) => b.addEventListener('click', back));
 
+    // Character
     $('#name-input').addEventListener('input', (e) => {
-      const n = cleanName(e.target.value);
-      profile.name = n;
-      $('#sign-name').textContent = (n || 'Rush').toUpperCase();
+      profile.name = cleanName(e.target.value);
+      $('#sign-name').textContent = (profile.name || 'Rush').toUpperCase();
       saveProfile();
     });
-    $('#name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') play(); });
+    $('#name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') back(); });
+    $('#screen-character').addEventListener('click', (e) => {
+      const b = e.target.closest('.pick');
+      if (!b) return;
+      const ch = profile.character;
+      if (b.dataset.face) ch.face = b.dataset.face;
+      else if (b.dataset.apron) ch.apron = b.dataset.apron;
+      else if (b.dataset.hat !== undefined) {
+        if (lvl() < Number(b.dataset.level)) { WR.audio.sfx.nope(); toast(`Unlocks at level ${b.dataset.level}`, 'bad'); return; }
+        ch.hat = b.dataset.hat;
+      }
+      WR.audio.sfx.click();
+      saveProfile();
+      renderCharacter();
+      WR.Game.preview(profile);
+    });
 
-    $('#shop-products').addEventListener('click', onShopClick);
-    $('#shop-global').addEventListener('click', onShopClick);
-    function onShopClick(e) {
+    // Buying anywhere
+    document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-buy]');
       if (b) buy(b.dataset.buy);
-    }
+    });
+
+    // Factory designer
+    $('#screen-factory').addEventListener('click', (e) => {
+      const em = e.target.closest('[data-cemoji]');
+      const sty = e.target.closest('[data-style]');
+      if (!em && !sty) return;
+      if (em) profile.custom.emoji = em.dataset.cemoji;
+      if (sty) profile.custom.style = sty.dataset.style;
+      WR.audio.sfx.click();
+      saveProfile();
+      renderFactory();
+    });
+    $('#screen-factory').addEventListener('input', (e) => {
+      if (e.target.id !== 'custom-name') return;
+      profile.custom.name = cleanName(e.target.value);
+      $('.designer-preview b').textContent = profile.custom.name || 'Signature Dish';
+      saveProfile();
+    });
 
     $$('.tab').forEach((t) => t.addEventListener('click', () => { boardTab = t.dataset.tab; WR.audio.sfx.click(); renderBoard(); }));
 
     $('#btn-mute').addEventListener('click', () => { WR.audio.unlock(); setSound(!profile.settings.sound); });
     $('#btn-pause').addEventListener('click', () => { if (WR.Game.paused) resumeGame(); else pauseGame(); });
     $('#btn-resume').addEventListener('click', resumeGame);
-    $('#btn-quit').addEventListener('click', () => {
-      WR.Game.abort();
-      toast('Round abandoned — no coins, no score.');
-      show('screen-title');
-    });
+    $('#btn-close-early').addEventListener('click', () => { hideScreens(); WR.Game.closeEarly(); });
 
     $('#btn-reset').addEventListener('click', () =>
-      confirmBox('Reset everything?', 'Your coins, upgrades and this device\'s scores will be deleted. Public scores stay.', 'Reset', async () => {
+      confirmBox('Reset everything?', "Your coins, levels, house, upgrades and this device's scores will be deleted. Public scores stay.", 'Reset', async () => {
         await WR.db.clear('profile');
         await WR.db.clear('scores');
-        const keepName = profile.name;
-        profile = defaultProfile();
-        profile.name = keepName;
+        const keep = { name: profile.name, character: profile.character, settings: profile.settings };
+        profile = Object.assign(defaultProfile(), keep, { welcomed: true });
         await saveProfile();
         toast('Fresh start! Selamat berjualan 🍜');
-        show('screen-title');
+        show('screen-hub');
       })
     );
     $('#btn-confirm-no').addEventListener('click', back);
@@ -464,7 +812,7 @@
           if (WR.Game.paused) resumeGame(); else pauseGame();
           return;
         }
-        if (!e.repeat && WR.Game.key(k === ' ' ? ' ' : k)) e.preventDefault();
+        if (!e.repeat && WR.Game.key(k, e.shiftKey)) e.preventDefault();
         return;
       }
       if (k === 'escape' && screenStack.length) back();
@@ -478,12 +826,18 @@
     buildLights();
     await loadProfile();
     const persistent = await WR.db.isPersistent();
-    if (!persistent) toast('Storage is unavailable in this browser mode — progress won\'t be saved.', 'bad');
+    if (!persistent) toast("Storage is unavailable in this browser mode — progress won't be saved.", 'bad');
     WR.audio.setEnabled(profile.settings.sound);
     $('#btn-mute').textContent = profile.settings.sound ? '🔊' : '🔇';
     bind();
-    show('screen-title', false);
-    // Try to upload any rounds that were queued while offline.
+    show('screen-hub', false);
+    if (!profile.welcomed) {
+      // First visit: create your character before anything else.
+      profile.welcomed = true;
+      saveProfile();
+      show('screen-character');
+      toast('Selamat datang! Create your character 🧑‍🍳');
+    }
     if (WR.leaderboard.publicAvailable()) WR.leaderboard.flushPending().catch(() => {});
   }
 

@@ -12,17 +12,57 @@ WR.CONFIG = Object.assign(
 
 // Every product is made at its own station. Equipment is what you buy to unlock it.
 WR.PRODUCTS = [
-  { id: 'esteh',    name: 'Es Teh Manis',   emoji: '🧋', equip: 'Teapot & Ice Bucket', cost: 0,    price: 3,  time: 1.4, batch: 1 },
-  { id: 'gorengan', name: 'Gorengan',       emoji: '🍤', equip: 'Frying Wok',          cost: 0,    price: 2,  time: 2.4, batch: 3 },
-  { id: 'kopi',     name: 'Kopi Susu',      emoji: '☕', equip: 'Coffee Grinder',      cost: 150,  price: 5,  time: 2.0, batch: 1 },
-  { id: 'mie',      name: 'Mie Ayam',       emoji: '🍜', equip: 'Noodle Pot',          cost: 400,  price: 9,  time: 3.0, batch: 1 },
-  { id: 'nasgor',   name: 'Nasi Goreng',    emoji: '🍛', equip: 'Fire Wok Stove',      cost: 900,  price: 14, time: 3.8, batch: 1 },
-  { id: 'sate',     name: 'Sate Ayam',      emoji: '🍢', equip: 'Charcoal Grill',      cost: 1800, price: 7,  time: 4.2, batch: 3 },
-  { id: 'martabak', name: 'Martabak Manis', emoji: '🥞', equip: 'Martabak Pan',        cost: 3500, price: 30, time: 5.5, batch: 1 },
+  { id: 'esteh',    name: 'Es Teh Manis',   emoji: '🧋', equip: 'Teapot & Ice Bucket', cost: 0,    price: 3,  time: 1.4, batch: 1 , level: 1 },
+  { id: 'gorengan', name: 'Gorengan',       emoji: '🍤', equip: 'Frying Wok',          cost: 0,    price: 2,  time: 2.4, batch: 3 , level: 1 },
+  { id: 'kopi',     name: 'Kopi Susu',      emoji: '☕', equip: 'Coffee Grinder',      cost: 150,  price: 5,  time: 2.0, batch: 1 , level: 2 },
+  { id: 'mie',      name: 'Mie Ayam',       emoji: '🍜', equip: 'Noodle Pot',          cost: 400,  price: 9,  time: 3.0, batch: 1 , level: 5 },
+  { id: 'nasgor',   name: 'Nasi Goreng',    emoji: '🍛', equip: 'Fire Wok Stove',      cost: 900,  price: 14, time: 3.8, batch: 1 , level: 10 },
+  { id: 'sate',     name: 'Sate Ayam',      emoji: '🍢', equip: 'Charcoal Grill',      cost: 1800, price: 7,  time: 4.2, batch: 3 , level: 16 },
+  { id: 'martabak', name: 'Martabak Manis', emoji: '🥞', equip: 'Martabak Pan',        cost: 3500, price: 30, time: 5.5, batch: 1 , level: 22 },
 ];
 
-WR.COOK_KEYS = ['1', '2', '3', '4', '5', '6', '7'];
-WR.SERVE_KEYS = ['q', 'w', 'e', 'r', 't', 'y', 'u'];
+// Shelf goods: ready-made items you buy wholesale and resell. They run out —
+// order a cargo crate to restock (costs coins, arrives by truck after a few seconds).
+// Stock left on the shelf is kept between days.
+WR.SHELF = [
+  { id: 'kerupuk',  name: 'Kerupuk',    emoji: '🍘', cost: 0,   wholesale: 1, price: 3 , level: 1 },
+  { id: 'tehkotak', name: 'Teh Kotak',  emoji: '🧃', cost: 0,   wholesale: 2, price: 4 , level: 1 },
+  { id: 'pisang',   name: 'Pisang',     emoji: '🍌', cost: 120, wholesale: 1, price: 4 , level: 3 },
+  { id: 'roti',     name: 'Roti Sobek', emoji: '🍞', cost: 260, wholesale: 2, price: 6 , level: 7 },
+  { id: 'permen',   name: 'Permen',     emoji: '🍬', cost: 380, wholesale: 1, price: 3 , level: 12 },
+  { id: 'eskrim',   name: 'Es Krim',    emoji: '🍦', cost: 650, wholesale: 4, price: 10 , level: 19 },
+];
+WR.CRATE_SIZE = 6;          // items per cargo order
+WR.SHELF_BASE_CAP = 8;      // max stock per shelf item, +4 per "Bigger Shelf" level
+WR.TRUCK_SECONDS = 5;       // delivery time, x0.75 per "Faster Truck" level
+WR.SHELF_KEYS = ['a', 's', 'd', 'f', 'g', 'h'];
+WR.crateCost = (item) => item.wholesale * WR.CRATE_SIZE;
+
+// "Make your own product": a signature dish the player names and designs.
+WR.CUSTOM_COST = 600;
+WR.CUSTOM_LEVEL = 6;
+WR.CUSTOM_EMOJIS = ['🍡', '🍩', '🧁', '🍪', '🥟', '🍙', '🌮', '🍔', '🍕', '🥗', '🍧', '🍹', '🥙', '🌯', '🍝', '🥘'];
+WR.CUSTOM_STYLES = {
+  snack: { label: 'Quick snack',  desc: 'Fast to make, cheap',      time: 1.8, price: 6,  batch: 1 },
+  meal:  { label: 'Hearty meal',  desc: 'Slow, but pays a lot',      time: 4.2, price: 18, batch: 1 },
+  party: { label: 'Party batch',  desc: 'Makes 3 at once',           time: 3.4, price: 6,  batch: 3 },
+};
+WR.customProduct = function (custom) {
+  if (!custom || !custom.owned) return null;
+  const st = WR.CUSTOM_STYLES[custom.style] || WR.CUSTOM_STYLES.snack;
+  return {
+    id: 'custom', custom: true, name: custom.name || 'Signature Dish', emoji: custom.emoji || '🍡',
+    equip: 'Signature Kitchen', cost: WR.CUSTOM_COST, price: st.price, time: st.time, batch: st.batch,
+  };
+};
+// All cooking products the player can make, including their own creation.
+WR.allProducts = function (profile) {
+  const c = WR.customProduct(profile && profile.custom);
+  return c ? [...WR.PRODUCTS, c] : WR.PRODUCTS.slice();
+};
+
+WR.COOK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8'];
+WR.SERVE_KEYS = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i'];
 
 // Per-product upgrades.
 WR.PRODUCT_UPGRADES = {
@@ -38,12 +78,14 @@ WR.productUpgradeCost = function (product, kind, lvl) {
 
 // Shop-wide upgrades. costs[i] = price of going from level i to level i+1.
 WR.GLOBAL_UPGRADES = [
-  { id: 'seats',    icon: '🪑', name: 'Extra Stools',      desc: (l) => `Seats for ${3 + l} customers at once`,                 costs: [250, 800, 2000] },
-  { id: 'tray',     icon: '🗄️', name: 'Glass Display Case', desc: (l) => `Each tray holds ${3 + l} items (x2 for batch food)`,    costs: [150, 450, 1000, 2000] },
-  { id: 'patience', icon: '📻', name: 'Fan & Dangdut Radio', desc: (l) => `Customers are ${l * 12}% more patient`,               costs: [200, 550, 1200, 2400] },
-  { id: 'banner',   icon: '🎏', name: 'Promo Banner',      desc: (l) => `Customers arrive ${Math.round((1 - Math.pow(0.9, l)) * 100)}% faster`, costs: [300, 700, 1400, 2600, 4400] },
-  { id: 'tips',     icon: '🫙', name: 'Tip Jar',           desc: (l) => `Tips are ${l * 20}% bigger`,                          costs: [280, 850, 2000] },
-  { id: 'helper',   icon: '🧒', name: 'Little Helper',     desc: (l) => (l ? `Your helper auto-cooks every ${WR.HELPER_INTERVAL[l]}s` : 'Hire a kid to auto-cook what customers want'), costs: [800, 2200, 5200] },
+  { id: 'seats',    icon: '🪑', name: 'Extra Stools',      desc: (l) => `Seats for ${3 + l} customers at once`,                 costs: [250, 800, 2000], level: 6  },
+  { id: 'tray',     icon: '🗄️', name: 'Glass Display Case', desc: (l) => `Each tray holds ${3 + l} items (x2 for batch food)`,    costs: [150, 450, 1000, 2000], level: 4  },
+  { id: 'patience', icon: '📻', name: 'Fan & Dangdut Radio', desc: (l) => `Customers are ${l * 12}% more patient`,               costs: [200, 550, 1200, 2400], level: 8  },
+  { id: 'banner',   icon: '🎏', name: 'Promo Banner',      desc: (l) => `Customers arrive ${Math.round((1 - Math.pow(0.9, l)) * 100)}% faster`, costs: [300, 700, 1400, 2600, 4400], level: 18  },
+  { id: 'tips',     icon: '🫙', name: 'Tip Jar',           desc: (l) => `Tips are ${l * 20}% bigger`,                          costs: [280, 850, 2000], level: 14  },
+  { id: 'shelf',    icon: '🗃️', name: 'Bigger Shelf',      desc: (l) => `Shelf holds ${WR.SHELF_BASE_CAP + l * 4} of each item`,          costs: [180, 500, 1200], level: 11  },
+  { id: 'truck',    icon: '🚚', name: 'Faster Truck',      desc: (l) => `Cargo arrives in ${(WR.TRUCK_SECONDS * Math.pow(0.75, l)).toFixed(1)}s`, costs: [220, 600, 1400], level: 9  },
+  { id: 'helper',   icon: '🧒', name: 'Little Helper',     desc: (l) => (l ? `Your helper auto-cooks every ${WR.HELPER_INTERVAL[l]}s` : 'Hire a kid to auto-cook what customers want'), costs: [800, 2200, 5200], level: 20  },
 ];
 WR.HELPER_INTERVAL = [0, 2.4, 1.5, 0.9];
 
@@ -61,3 +103,78 @@ WR.CUSTOMER_NAMES = {
 
 WR.FUN_NAMES = ['Juragan', 'Bos', 'Chef', 'Mas', 'Mbak', 'Kak', 'Koki', 'Sultan'];
 WR.FUN_SUFFIX = ['Gorengan', 'Kopi', 'Sambal', 'Martabak', 'Sate', 'Kerupuk', 'Bakso', 'Tempe'];
+
+// ---------------------------------------------------------------- events
+// Random things that happen during a day. Each unlocks at a player level.
+WR.EVENTS = [
+  { id: 'rain',     icon: '🌧️', name: 'Hujan Deras!',   desc: 'Rain: fewer customers, but they wait longer', dur: 12, level: 3 },
+  { id: 'blogger',  icon: '📸', name: 'Food Blogger!',  desc: 'The next 3 customers pay x3',                  dur: 15, level: 9 },
+  { id: 'festival', icon: '🎉', name: 'Festival Night!', desc: 'Customers arrive twice as fast',             dur: 12, level: 13 },
+  { id: 'cat',      icon: '🐈', name: 'Kucing Nakal!',  desc: 'A cat stole food from your trays',             dur: 3,  level: 15 },
+  { id: 'outage',   icon: '⚡', name: 'Mati Lampu!',     desc: 'Power cut: cooking is 40% slower',             dur: 10, level: 17 },
+  { id: 'bus',      icon: '🚌', name: 'Tour Bus!',       desc: 'A bus full of tourists fills every seat',      dur: 3,  level: 21 },
+  { id: 'happy',    icon: '💸', name: 'Happy Hour!',     desc: 'Every sale pays double',                       dur: 10, level: 25 },
+];
+
+// ---------------------------------------------------------------- house
+WR.HOUSES = [
+  { icon: '⛺', name: 'Tent behind the stall', cost: 0,     level: 1 },
+  { icon: '🛖', name: 'Bamboo Hut',            cost: 500,   level: 5 },
+  { icon: '🏠', name: 'Kampung House',         cost: 1500,  level: 10 },
+  { icon: '🏡', name: 'House with Garden',     cost: 4000,  level: 15 },
+  { icon: '🏘️', name: 'Ruko Shophouse',        cost: 9000,  level: 20 },
+  { icon: '🏰', name: 'Juragan Mansion',       cost: 20000, level: 25 },
+  { icon: '🕌', name: 'Istana Sultan Warung',   cost: 50000, level: 30 },
+];
+WR.HOUSE_BONUS = 0.06; // +6% coins per house tier
+
+// ---------------------------------------------------------------- factory
+// Production lines make shelf goods for free every night (unlocks at level 13).
+WR.FACTORY_LEVEL = 13;
+WR.FACTORY_MAX = 5;
+WR.factoryCost = (item, lvl) => Math.round((120 + item.wholesale * 90) * Math.pow(1.9, lvl) / 10) * 10;
+WR.factoryOutput = (lvl) => lvl * 2; // items per night
+
+// ---------------------------------------------------------------- your character
+WR.CHAR_FACES = ['🧑🏽', '👩🏻', '👨🏾', '🧕🏽', '👩🏽‍🦱', '🧔🏻', '👱🏼‍♀️', '👨🏻‍🦲', '🧑🏾‍🦱', '👵🏽', '👴🏻', '🐱', '🐼', '🐸', '🤖', '👽'];
+WR.APRONS = ['#e63946', '#ff8a3d', '#ffc93c', '#22c3a6', '#3a86ff', '#8b5cf6', '#ff5fa2', '#2b2d42'];
+WR.HATS = [
+  { icon: '',   name: 'No hat',       level: 1 },
+  { icon: '🧢', name: 'Cap',          level: 1 },
+  { icon: '👒', name: 'Sun hat',      level: 4 },
+  { icon: '🎓', name: 'Graduate',     level: 12 },
+  { icon: '🎩', name: 'Top hat',      level: 20 },
+  { icon: '👑', name: 'Crown',        level: 30 },
+];
+
+// ---------------------------------------------------------------- levels
+WR.MAX_LEVEL = 30;
+// Total XP needed to reach a level. XP = customers served (+ podium bonus).
+WR.levelXp = (L) => (L <= 1 ? 0 : Math.round(12 * Math.pow(L - 1, 1.55)));
+WR.levelFromXp = (xp) => {
+  let L = 1;
+  while (L < WR.MAX_LEVEL && xp >= WR.levelXp(L + 1)) L++;
+  return L;
+};
+WR.REPUTATION_STEP = 0.03;
+
+// What every level unlocks. Levels with nothing else give a reputation bonus (+3% coins).
+WR.LEVEL_UNLOCKS = (function () {
+  const map = {};
+  const add = (lvl, icon, text, kind) => (map[lvl] = map[lvl] || []).push({ icon, text, kind });
+  WR.PRODUCTS.forEach((p) => add(p.level, p.emoji, p.level === 1 ? `Make ${p.name}` : `Equipment: ${p.equip} (${p.name})`, 'product'));
+  WR.SHELF.forEach((it) => add(it.level, it.emoji, `Shelf good: ${it.name}`, 'shelf'));
+  WR.GLOBAL_UPGRADES.forEach((u) => add(u.level, u.icon, `Upgrade: ${u.name}`, 'upgrade'));
+  WR.EVENTS.forEach((e) => add(e.level, e.icon, `Event: ${e.name.replace('!', '')}`, 'event'));
+  WR.HOUSES.forEach((h, i) => i && add(h.level, h.icon, `House: ${h.name}`, 'house'));
+  add(WR.CUSTOM_LEVEL, '🏭', 'Factory: design your own product', 'factory');
+  WR.HATS.forEach((h) => h.level > 1 && add(h.level, h.icon, `Hat for your character: ${h.name}`, 'hat'));
+  add(WR.FACTORY_LEVEL, '⚙️', 'Factory production lines (free stock every night)', 'factory');
+  for (let L = 2; L <= WR.MAX_LEVEL; L++) if (!map[L]) add(L, '🌟', `Reputation: +${WR.REPUTATION_STEP * 100}% coins`, 'rep');
+  return map;
+})();
+WR.reputationBonus = (level) => {
+  let n = 0;
+  for (let L = 2; L <= level; L++) if (WR.LEVEL_UNLOCKS[L].some((u) => u.kind === 'rep')) n++;
+  return n * WR.REPUTATION_STEP;
+};

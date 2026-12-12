@@ -38,27 +38,52 @@ WR.TRUCK_SECONDS = 5;       // delivery time, x0.75 per "Faster Truck" level
 WR.SHELF_KEYS = ['a', 's', 'd', 'f', 'g', 'h'];
 WR.crateCost = (item) => item.wholesale * WR.CRATE_SIZE;
 
-// "Make your own product": a signature dish the player names and designs.
-WR.CUSTOM_COST = 600;
-WR.CUSTOM_LEVEL = 6;
-WR.CUSTOM_EMOJIS = ['🍡', '🍩', '🧁', '🍪', '🥟', '🍙', '🌮', '🍔', '🍕', '🥗', '🍧', '🍹', '🥙', '🌯', '🍝', '🥘'];
+// "Make your own product": signature dishes the player names and designs in the Factory.
+// Up to 6 of them; each extra kitchen slot opens at a higher level.
+WR.CUSTOM_SLOTS = [
+  { level: 6,  cost: 600 },
+  { level: 9,  cost: 1200 },
+  { level: 12, cost: 2000 },
+  { level: 16, cost: 3200 },
+  { level: 20, cost: 4800 },
+  { level: 25, cost: 7000 },
+];
+WR.CUSTOM_MAX = WR.CUSTOM_SLOTS.length;
+WR.CUSTOM_COST = WR.CUSTOM_SLOTS[0].cost;
+WR.CUSTOM_LEVEL = WR.CUSTOM_SLOTS[0].level;
+WR.MAX_STATIONS = 8; // stoves that fit in the kitchen; pick your menu in the Computer
+WR.CUSTOM_EMOJIS = ['🍡', '🍩', '🧁', '🍪', '🥟', '🍙', '🌮', '🍔', '🍕', '🥗', '🍧', '🍹', '🥙', '🌯', '🍝', '🥘',
+  '🍰', '🎂', '🥧', '🍮', '🍭', '🥐', '🥨', '🧇', '🥞', '🌭', '🍟', '🥪', '🍱', '🍣', '🍤', '🥠',
+  '🍲', '🫕', '🥮', '🍨', '🧋', '🥤', '🍵', '🥥', '🍉', '🍓', '🥭', '🍍', '🌽', '🍠', '🧆', '🫓'];
 WR.CUSTOM_STYLES = {
   snack: { label: 'Quick snack',  desc: 'Fast to make, cheap',      time: 1.8, price: 6,  batch: 1 },
   meal:  { label: 'Hearty meal',  desc: 'Slow, but pays a lot',      time: 4.2, price: 18, batch: 1 },
   party: { label: 'Party batch',  desc: 'Makes 3 at once',           time: 3.4, price: 6,  batch: 3 },
 };
-WR.customProduct = function (custom) {
-  if (!custom || !custom.owned) return null;
+WR.customId = (i) => (i === 0 ? 'custom' : 'custom' + (i + 1)); // first one keeps the old id
+WR.customProduct = function (custom, i = 0) {
+  if (!custom) return null;
   const st = WR.CUSTOM_STYLES[custom.style] || WR.CUSTOM_STYLES.snack;
   return {
-    id: 'custom', custom: true, name: custom.name || 'Signature Dish', emoji: custom.emoji || '🍡',
-    equip: 'Signature Kitchen', cost: WR.CUSTOM_COST, price: st.price, time: st.time, batch: st.batch,
+    id: custom.id || WR.customId(i), custom: true, name: custom.name || 'Signature Dish', emoji: custom.emoji || '🍡',
+    equip: 'Signature Kitchen', cost: (WR.CUSTOM_SLOTS[i] || WR.CUSTOM_SLOTS[0]).cost, price: st.price, time: st.time, batch: st.batch,
   };
 };
-// All cooking products the player can make, including their own creation.
+/** The player's own dishes (older saves had one `custom` object). */
+WR.customList = function (profile) {
+  if (!profile) return [];
+  if (Array.isArray(profile.customs)) return profile.customs;
+  return profile.custom && profile.custom.owned ? [{ ...profile.custom, id: 'custom' }] : [];
+};
+// All cooking products the player can make, including their own creations.
 WR.allProducts = function (profile) {
-  const c = WR.customProduct(profile && profile.custom);
-  return c ? [...WR.PRODUCTS, c] : WR.PRODUCTS.slice();
+  return [...WR.PRODUCTS, ...WR.customList(profile).map((c, i) => WR.customProduct(c, i))];
+};
+/** Products cooked today: owned and on the menu, at most MAX_STATIONS. */
+WR.menuProducts = function (profile) {
+  const up = profile.upgrades;
+  const off = profile.menuOff || {};
+  return WR.allProducts(profile).filter((p) => up.owned[p.id] && !off[p.id]).slice(0, WR.MAX_STATIONS);
 };
 
 WR.COOK_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8'];
@@ -213,7 +238,7 @@ WR.LEVEL_UNLOCKS = (function () {
   WR.GLOBAL_UPGRADES.forEach((u) => add(u.level, u.icon, `Upgrade: ${u.name}`, 'upgrade'));
   WR.EVENTS.forEach((e) => add(e.level, e.icon, `Event: ${e.name.replace('!', '')}`, 'event'));
   WR.HOUSES.forEach((h, i) => i && add(h.level, h.icon, `House: ${h.name}`, 'house'));
-  add(WR.CUSTOM_LEVEL, '🏭', 'Factory: design your own product', 'factory');
+  WR.CUSTOM_SLOTS.forEach((sl, i) => add(sl.level, '🏭', i ? `Factory: kitchen for your own dish #${i + 1}` : 'Factory: design your own dish', 'factory'));
   WR.HATS.forEach((h) => h.level > 1 && add(h.level, h.icon, `Hat for your character: ${h.name}`, 'hat'));
   add(WR.BORONG.level, '🛍️', 'Special customer: Tante Borong buys a huge order (pays x4)', 'special');
   add(WR.BORONG.twiceLevel, '🛍️', 'Tante Borong can visit twice a day', 'special');

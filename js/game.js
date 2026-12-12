@@ -49,7 +49,7 @@
     const up = profile.upgrades;
     const g = up.g;
     const trayBase = 3 + (g.tray || 0);
-    const stations = WR.allProducts(profile).filter((p) => up.owned[p.id]).map((p, i) => ({
+    const stations = WR.menuProducts(profile).map((p, i) => ({
       p,
       idx: i,
       ready: 0,

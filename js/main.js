@@ -19,7 +19,8 @@
       level: 1,
       house: 0,
       character: { face: WR.CHAR_FACES[0], apron: WR.APRONS[0], hat: '' },
-      custom: { owned: false, name: '', emoji: WR.CUSTOM_EMOJIS[0], style: 'snack' },
+      customs: [], // your own dishes: { id, name, emoji, style }
+      menuOff: {}, // products you took off today's menu
       shelf: { kerupuk: 6, tehkotak: 6 },
       factory: {},
       dirt: [],
@@ -65,6 +66,11 @@
     profile.level = WR.levelFromXp(profile.xp);
     // People who already played before the tutorial existed don't need it.
     if (saved && saved.tutorialDone === undefined && saved.stats && saved.stats.rounds > 0) profile.tutorialDone = true;
+    // Older saves had one signature dish in `custom`.
+    if (!Array.isArray(profile.customs) || (saved && !saved.customs)) profile.customs = WR.customList(saved || {}).map((c) => ({ id: c.id, name: c.name, emoji: c.emoji, style: c.style }));
+    delete profile.custom;
+    profile.customs = profile.customs.slice(0, WR.CUSTOM_MAX);
+    profile.customs.forEach((c, i) => { c.id = WR.customId(i); profile.upgrades.owned[c.id] = true; });
     WR.Meta.ensureMissions(profile);
     return profile;
   }
@@ -347,8 +353,10 @@
     const nextHouse = WR.HOUSES[profile.house + 1];
     $('#badge-house').textContent = nextHouse && lvl() >= nextHouse.level && profile.coins >= nextHouse.cost ? 'upgrade!' : '';
     const fac = lvl() >= WR.CUSTOM_LEVEL;
-    $('#factory-sub').textContent = fac ? (profile.custom.owned ? `${profile.custom.emoji} ${profile.custom.name}` : 'Make your own product') : `🔒 Level ${WR.CUSTOM_LEVEL}`;
-    $('#badge-factory').textContent = fac && !profile.custom.owned ? 'new!' : '';
+    const mine = profile.customs;
+    const nextSlot = WR.CUSTOM_SLOTS[mine.length];
+    $('#factory-sub').textContent = fac ? (mine.length ? `${mine.map((c) => c.emoji).join('')} ${mine.length}/${WR.CUSTOM_MAX} dishes` : 'Make your own dish') : `🔒 Level ${WR.CUSTOM_LEVEL}`;
+    $('#badge-factory').textContent = fac && nextSlot && lvl() >= nextSlot.level && profile.coins >= nextSlot.cost ? 'new!' : '';
     const nu = nextUnlock();
     const mess = (profile.dirt || []).length;
     const cleanPct = Math.max(0, 100 - 7 * mess);
@@ -754,10 +762,12 @@
     const pl = up.price[p.id] || 0;
     const t = (l) => (p.time * Math.pow(P.speed.factor, l)).toFixed(1);
     const pr = (l) => Math.round(p.price * (1 + P.price.bonus * l) * 10) / 10;
-    return `<div class="shop-item ${p.custom ? 'custom' : ''}">
+    const off = (profile.menuOff || {})[p.id];
+    return `<div class="shop-item ${p.custom ? 'custom' : ''} ${off ? 'off-menu' : ''}">
       <div class="si-emoji">${p.emoji}</div>
       <div class="si-body">
-        <div class="si-title">${esc(p.name)} <small>${p.custom ? '✨ your product' : p.equip}${p.batch > 1 ? ` · makes ${p.batch}` : ''}</small></div>
+        <div class="si-title">${esc(p.name)} <small>${p.custom ? '✨ your dish' : p.equip}${p.batch > 1 ? ` · makes ${p.batch}` : ''}</small></div>
+        <button class="menu-toggle ${off ? '' : 'on'}" data-menu="${p.id}" title="Choose what you cook today (${WR.MAX_STATIONS} stoves)">${off ? '⬜ Not on the menu' : '✅ On the menu'}</button>
         <div class="up-row">
           <div class="up-info"><span class="up-label">${P.speed.icon} Speed ${t(sl)}s${sl < P.speed.max ? ` → ${t(sl + 1)}s` : ''}</span>${pips(sl, P.speed.max)}</div>
           ${sl < P.speed.max ? buyBtn('speed:' + p.id, WR.productUpgradeCost(p, 'speed', sl)) : '<span class="maxed">MAX</span>'}
@@ -771,6 +781,8 @@
 
   function renderShop() {
     const up = profile.upgrades;
+    const onMenu = WR.allProducts(profile).filter((p) => up.owned[p.id] && !(profile.menuOff || {})[p.id]).length;
+    $('#shop-menu-count').textContent = `🍳 ${onMenu}/${WR.MAX_STATIONS} stoves on the menu`;
     $('#shop-products').innerHTML = WR.allProducts(profile).map((p) => {
       if (up.owned[p.id]) return productCard(p);
       const locked = lvl() < p.level;
@@ -824,26 +836,43 @@
   }
 
   // ---------------------------------------------------------------- factory
+  let editing = 0; // which of your dishes the designer shows
   function renderFactory() {
-    const c = profile.custom;
     const box = $('#factory-custom');
+    const mine = profile.customs;
     if (lvl() < WR.CUSTOM_LEVEL) {
-      box.innerHTML = `<div class="shop-item locked wide"><div class="si-emoji">🏭<span class="lock">🔒</span></div><div class="si-body"><div class="si-title">Signature Kitchen</div><div class="si-desc">Reach level ${WR.CUSTOM_LEVEL} to design your own product.</div>${lockTag(WR.CUSTOM_LEVEL)}</div></div>`;
-    } else if (!c.owned) {
-      box.innerHTML = `<div class="shop-item wide"><div class="si-emoji">✨</div><div class="si-body"><div class="si-title">Build a Signature Kitchen</div><div class="si-desc">Invent a product only your warung sells. You pick its name, look and style, and it gets its own cooking station.</div>${buyBtn('custom:build', WR.CUSTOM_COST, 'Build it')}</div></div>`;
+      box.innerHTML = `<div class="shop-item locked wide"><div class="si-emoji">🏭<span class="lock">🔒</span></div><div class="si-body"><div class="si-title">Signature Kitchen</div><div class="si-desc">Reach level ${WR.CUSTOM_LEVEL} to design your own dish.</div>${lockTag(WR.CUSTOM_LEVEL)}</div></div>`;
     } else {
-      const styles = Object.entries(WR.CUSTOM_STYLES)
-        .map(([k, v]) => `<button class="style-btn ${c.style === k ? 'on' : ''}" data-style="${k}"><b>${v.label}</b><small>${v.desc}<br>${v.time}s · 🪙${v.price}${v.batch > 1 ? ` · x${v.batch}` : ''}</small></button>`)
-        .join('');
-      box.innerHTML = `<div class="designer">
-        <div class="designer-preview"><span class="dp-emoji">${c.emoji}</span><b>${esc(c.name || 'Signature Dish')}</b><small>on sale at your warung</small></div>
-        <div class="designer-form">
-          <label class="name-field"><span>Product name</span><input id="custom-name" maxlength="16" value="${esc(c.name)}" placeholder="e.g. Es Doger Budi" /></label>
-          <div class="pick-label">Look</div>
-          <div class="pick-grid small">${WR.CUSTOM_EMOJIS.map((e) => `<button class="pick ${c.emoji === e ? 'on' : ''}" data-cemoji="${e}">${e}</button>`).join('')}</div>
-          <div class="pick-label">Style</div>
-          <div class="styles">${styles}</div>
-        </div></div>`;
+      editing = Math.min(editing, Math.max(0, mine.length - 1));
+      const slots = WR.CUSTOM_SLOTS.map((sl, i) => {
+        const c = mine[i];
+        if (c) return `<button class="dish-slot ${i === editing ? 'on' : ''}" data-edit="${i}"><span class="ds-e">${c.emoji}</span><b>${esc(c.name || 'Signature Dish')}</b><small>${WR.CUSTOM_STYLES[c.style].label}</small></button>`;
+        if (i === mine.length) {
+          return lvl() >= sl.level
+            ? `<div class="dish-slot new"><span class="ds-e">➕</span><b>Dish #${i + 1}</b>${buyBtn('custom:' + i, sl.cost, 'Build kitchen')}</div>`
+            : `<div class="dish-slot locked"><span class="ds-e">🔒</span><b>Dish #${i + 1}</b>${lockTag(sl.level)}</div>`;
+        }
+        return `<div class="dish-slot locked"><span class="ds-e">🔒</span><b>Dish #${i + 1}</b><small>Level ${sl.level}</small></div>`;
+      }).join('');
+      let designer = '';
+      const c = mine[editing];
+      if (c) {
+        const styles = Object.entries(WR.CUSTOM_STYLES)
+          .map(([k, v]) => `<button class="style-btn ${c.style === k ? 'on' : ''}" data-style="${k}"><b>${v.label}</b><small>${v.desc}<br>${v.time}s · 🪙${v.price}${v.batch > 1 ? ` · x${v.batch}` : ''}</small></button>`)
+          .join('');
+        const used = new Set(mine.filter((x) => x !== c).map((x) => x.emoji));
+        designer = `<div class="designer">
+          <div class="designer-preview"><span class="dp-emoji">${c.emoji}</span><b>${esc(c.name || 'Signature Dish')}</b><small>dish #${editing + 1} · ${(profile.menuOff || {})[c.id] ? 'not on the menu' : 'on the menu'}</small></div>
+          <div class="designer-form">
+            <label class="name-field"><span>Dish name</span><input id="custom-name" maxlength="16" value="${esc(c.name)}" placeholder="e.g. Es Doger Budi" /></label>
+            <div class="pick-label">Look</div>
+            <div class="pick-grid small">${WR.CUSTOM_EMOJIS.map((e) => `<button class="pick ${c.emoji === e ? 'on' : ''} ${used.has(e) ? 'used' : ''}" data-cemoji="${e}">${e}</button>`).join('')}</div>
+            <div class="pick-label">Style</div>
+            <div class="styles">${styles}</div>
+          </div></div>`;
+      }
+      box.innerHTML = `<p class="card-note">Invent up to <b>${WR.CUSTOM_MAX} dishes</b> only your warung sells. Each one gets its own stove. Pick a name, a look and a style, and upgrade it at the 🖥️ Computer like any other food. Your kitchen fits ${WR.MAX_STATIONS} stoves: choose what's on the menu at the Computer.</p>
+        <div class="dish-slots">${slots}</div>${designer}`;
     }
 
     const lines = $('#factory-lines');
@@ -928,7 +957,7 @@
       if (!p || up.owned[id]) return;
       cost = p.cost; needLevel = p.level;
       label = `${p.equip}! You can now cook ${p.emoji} ${p.name}`;
-      apply = () => (up.owned[id] = true);
+      apply = () => { up.owned[id] = true; menuRoom(id); };
     } else if (kind === 'speed' || kind === 'price') {
       const p = WR.allProducts(profile).find((x) => x.id === id);
       const l = up[kind][id] || 0;
@@ -964,13 +993,20 @@
       label = `${it.name} production line Lv ${l + 1}`;
       apply = () => (profile.factory[id] = l + 1);
     } else if (kind === 'custom') {
-      if (profile.custom.owned) return;
-      cost = WR.CUSTOM_COST; needLevel = WR.CUSTOM_LEVEL;
-      label = 'Signature Kitchen built! Now design your product';
+      const i = Number(id) || 0;
+      const sl = WR.CUSTOM_SLOTS[i];
+      if (!sl || i !== profile.customs.length) return;
+      cost = sl.cost; needLevel = sl.level;
+      label = `Kitchen #${i + 1} built! Now design your dish`;
       apply = () => {
-        profile.custom.owned = true;
-        profile.custom.name = profile.custom.name || `${(profile.name || 'Juragan').split(' ')[0]} Special`.slice(0, 16);
-        up.owned.custom = true;
+        const first = (profile.name || 'Juragan').split(' ')[0];
+        const names = ['Special', 'Spesial', 'Istimewa', 'Mantap', 'Juara', 'Sultan'];
+        const unused = WR.CUSTOM_EMOJIS.find((e) => !profile.customs.some((c) => c.emoji === e));
+        const c = { id: WR.customId(i), name: `${first} ${names[i]}`.slice(0, 16), emoji: unused, style: ['snack', 'meal', 'party'][i % 3] };
+        profile.customs.push(c);
+        up.owned[c.id] = true;
+        editing = i;
+        menuRoom(c.id);
       };
     } else if (kind === 'house') {
       const i = Number(id);
@@ -990,6 +1026,33 @@
     refreshCoins();
     const cur = $$('.screen').find((s) => !s.classList.contains('hidden'));
     if (cur && renderers[cur.id]) renderers[cur.id]();
+    WR.Game.preview(profile);
+  }
+
+  /** A new product goes on the menu if a stove is free; otherwise it waits off the menu. */
+  function menuRoom(id) {
+    profile.menuOff = profile.menuOff || {};
+    const on = WR.allProducts(profile).filter((p) => profile.upgrades.owned[p.id] && !profile.menuOff[p.id] && p.id !== id).length;
+    if (on >= WR.MAX_STATIONS) {
+      profile.menuOff[id] = true;
+      setTimeout(() => toast(`Your kitchen is full (${WR.MAX_STATIONS} stoves). Swap it onto the menu at the 🖥️ Computer.`), 2700);
+    } else delete profile.menuOff[id];
+  }
+
+  function toggleMenu(id) {
+    profile.menuOff = profile.menuOff || {};
+    const owned = WR.allProducts(profile).filter((p) => profile.upgrades.owned[p.id]);
+    const on = owned.filter((p) => !profile.menuOff[p.id]);
+    if (profile.menuOff[id]) {
+      if (on.length >= WR.MAX_STATIONS) { WR.audio.sfx.nope(); toast(`Only ${WR.MAX_STATIONS} stoves fit. Take something else off the menu first.`, 'bad'); return; }
+      delete profile.menuOff[id];
+    } else {
+      if (on.length <= 1) { WR.audio.sfx.nope(); toast('You need at least one food on the menu!', 'bad'); return; }
+      profile.menuOff[id] = true;
+    }
+    WR.audio.sfx.click();
+    saveProfile();
+    renderShop();
     WR.Game.preview(profile);
   }
 
@@ -1116,21 +1179,28 @@
 
     // Factory designer
     $('#screen-factory').addEventListener('click', (e) => {
+      const ed = e.target.closest('[data-edit]');
+      if (ed) { editing = Number(ed.dataset.edit); WR.audio.sfx.click(); renderFactory(); return; }
       const em = e.target.closest('[data-cemoji]');
       const sty = e.target.closest('[data-style]');
-      if (!em && !sty) return;
-      if (em) profile.custom.emoji = em.dataset.cemoji;
-      if (sty) profile.custom.style = sty.dataset.style;
+      const c = profile.customs[editing];
+      if ((!em && !sty) || !c) return;
+      if (em) c.emoji = em.dataset.cemoji;
+      if (sty) c.style = sty.dataset.style;
       WR.audio.sfx.click();
       saveProfile();
       renderFactory();
     });
     $('#screen-factory').addEventListener('input', (e) => {
-      if (e.target.id !== 'custom-name') return;
-      profile.custom.name = cleanName(e.target.value);
-      $('.designer-preview b').textContent = profile.custom.name || 'Signature Dish';
+      const c = profile.customs[editing];
+      if (e.target.id !== 'custom-name' || !c) return;
+      c.name = cleanName(e.target.value);
+      $('.designer-preview b').textContent = c.name || 'Signature Dish';
+      const slot = $(`.dish-slot[data-edit="${editing}"] b`);
+      if (slot) slot.textContent = c.name || 'Signature Dish';
       saveProfile();
     });
+    $('#screen-shop').addEventListener('click', (e) => { const b = e.target.closest('[data-menu]'); if (b) toggleMenu(b.dataset.menu); });
 
     $$('#screen-board .tab').forEach((t) => t.addEventListener('click', () => { boardTab = t.dataset.tab; WR.audio.sfx.click(); renderBoard(); }));
 

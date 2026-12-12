@@ -162,6 +162,7 @@
         </div>
         <div class="hub-stats" id="hub-stats"></div>
         <div class="hub-settings">
+          <button class="chip-btn" id="btn-account" title="Log in to join the public leaderboard and save online">🔐 Log in</button>
           <button class="chip-btn" id="btn-calm" title="Fewer moving and flashing effects">🌙 Calm effects</button>
         </div>
         <button class="link-btn" id="btn-reset">Reset progress</button>
@@ -181,7 +182,7 @@
           </div>
         </div>
         <label class="name-field">
-          <span>Name (shown on your sign and the public leaderboard)</span>
+          <span>Warung name (shown on your sign) <small>your leaderboard name is your account name</small></span>
           <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="e.g. Juragan Budi" />
         </label>
         <div class="pick-label">Face</div>
@@ -328,8 +329,41 @@
           </div>
         </div>
         <p class="board-status" id="board-status"></p>
+        <div class="board-account" id="board-account"></div>
         <div class="board-head"><span>#</span><span>Name</span><span title="Customers served in one round">👥 Served</span><span>🪙 Coins</span><span>Lv</span></div>
         <ol class="board-list" id="board-list"></ol>
+        <div class="btn-row">
+          <button class="btn btn-ghost" data-back>← Back</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ACCOUNT ============ -->
+    <section class="screen hidden" id="screen-account">
+      <div class="card account-card">
+        <h2>🔐 Your account</h2>
+        <div id="acct-out">
+          <p class="card-note">With an account your <b>best day</b> goes on the public leaderboard (one spot per player), and your warung is <b>saved online</b>, so you can log in on any device with your name and password.</p>
+          <div class="acct-tabs">
+            <button class="acct-tab active" data-acct="login" type="button">Log in</button>
+            <button class="acct-tab" data-acct="signup" type="button">Create account</button>
+          </div>
+          <form class="acct-form" id="acct-form" autocomplete="on">
+            <label class="name-field"><span>Name <small>3–16 letters or numbers</small></span><input id="acct-name" name="username" maxlength="16" autocomplete="username" required /></label>
+            <label class="name-field"><span>Password <small>at least 6 characters</small></span><input id="acct-pass" name="password" type="password" maxlength="128" autocomplete="current-password" required /></label>
+            <label class="name-field acct-signup-only"><span>Password again</span><input id="acct-pass2" type="password" maxlength="128" autocomplete="new-password" /></label>
+            <p class="acct-error" id="acct-error" role="alert"></p>
+            <button class="btn btn-primary btn-big" id="acct-submit" type="submit">Log in</button>
+          </form>
+        </div>
+        <div id="acct-in" hidden>
+          <div class="acct-me"><span class="acct-me-face" id="acct-me-face">🧑🏽</span><span><b id="acct-me-name"></b><small id="acct-me-sync"></small></span></div>
+          <p class="card-note">Your warung saves online after every day. Log in with the same name and password on another phone or computer to keep playing there.</p>
+          <div class="btn-row">
+            <button class="btn btn-teal" id="btn-acct-sync">☁️ Save now</button>
+            <button class="btn btn-red" id="btn-acct-logout">Log out</button>
+          </div>
+        </div>
         <div class="btn-row">
           <button class="btn btn-ghost" data-back>← Back</button>
         </div>

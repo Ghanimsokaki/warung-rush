@@ -32,6 +32,8 @@
       publicIds: [],
       lastLocalId: null,
       welcomed: false,
+      account: null, // { name, token, uid, syncedAt } — never uploaded
+      bestDay: null, // your best day, posted when you log in
     };
   }
 
@@ -51,7 +53,12 @@
   async function loadProfile() {
     let saved = null;
     try { saved = await WR.db.get('profile', 'main'); } catch (e) { console.warn(e); }
-    profile = merge(defaultProfile(), saved);
+    profile = normalizeProfile(saved);
+  }
+
+  function normalizeProfile(saved) {
+    const profile = merge(defaultProfile(), saved);
+    profile.id = 'main';
     // Players from version 1 get the starter shelf goods too.
     profile.upgrades.owned.kerupuk = true;
     profile.upgrades.owned.tehkotak = true;
@@ -59,6 +66,7 @@
     // People who already played before the tutorial existed don't need it.
     if (saved && saved.tutorialDone === undefined && saved.stats && saved.stats.rounds > 0) profile.tutorialDone = true;
     WR.Meta.ensureMissions(profile);
+    return profile;
   }
 
   function setCalm(on) {
@@ -69,8 +77,142 @@
     saveProfile();
   }
 
-  function saveProfile() {
+  function saveProfile(noCloud) {
+    if (!noCloud) scheduleCloud();
     return WR.db.put('profile', profile).catch((e) => console.warn('save failed', e));
+  }
+
+  // ---------------------------------------------------------------- account + cloud save
+  let syncTimer = 0;
+  const loggedIn = () => !!(profile.account && profile.account.token);
+  function cloudProfile() {
+    const p = JSON.parse(JSON.stringify(profile));
+    delete p.account;
+    return p;
+  }
+  function scheduleCloud(ms = 8000) {
+    if (!loggedIn() || !WR.account.available()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(cloudSync, ms);
+  }
+  async function cloudSync() {
+    clearTimeout(syncTimer);
+    if (!loggedIn()) return false;
+    if (WR.Game.running) { scheduleCloud(20000); return false; }
+    try {
+      const r = await WR.account.save(profile.account.token, cloudProfile());
+      profile.account.syncedAt = r.at;
+      saveProfile(true);
+      if (!$('#screen-account').classList.contains('hidden')) renderAccount();
+      return true;
+    } catch (err) {
+      if (err.status === 401) { setAccount(null); toast('Logged out — please log in again', 'bad'); }
+      else if (err.status === 429) scheduleCloud(6000);
+      else scheduleCloud(60000); // offline: try again later
+      return false;
+    }
+  }
+  function setAccount(acct) {
+    profile.account = acct;
+    saveProfile(true);
+    renderAccountChip();
+  }
+  function renderAccountChip() {
+    const b = $('#btn-account');
+    if (b) b.textContent = loggedIn() ? `👤 ${profile.account.name}` : '🔐 Log in';
+  }
+
+  /** Put your best day on the public board (the server keeps the better one). */
+  async function postBestDay() {
+    if (!loggedIn() || !profile.bestDay) return null;
+    const res = await WR.leaderboard.submitPublic(profile.bestDay, profile.account.token);
+    if (res.ok && res.id) WR.onPublicIds([res.id]);
+    return res;
+  }
+
+  let acctMode = 'login';
+  function renderAccount() {
+    const inside = loggedIn();
+    $('#acct-out').hidden = inside;
+    $('#acct-in').hidden = !inside;
+    if (inside) {
+      $('#acct-me-name').textContent = profile.account.name;
+      $('#acct-me-face').textContent = profile.character.face;
+      const at = profile.account.syncedAt;
+      $('#acct-me-sync').textContent = at ? `☁️ Saved online ${timeAgo(at)}` : '☁️ Not saved online yet';
+      return;
+    }
+    $$('.acct-tab').forEach((t) => t.classList.toggle('active', t.dataset.acct === acctMode));
+    $('#acct-form').classList.toggle('signup', acctMode === 'signup');
+    $('#acct-submit').textContent = acctMode === 'signup' ? '✨ Create account' : '🔓 Log in';
+    $('#acct-pass').autocomplete = acctMode === 'signup' ? 'new-password' : 'current-password';
+    if (acctMode === 'signup' && !$('#acct-name').value && profile.name) $('#acct-name').value = profile.name.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 16);
+    $('#acct-error').textContent = WR.account.available() ? '' : 'Accounts need the game to be online (hosted with npm start or Vercel).';
+  }
+
+  let acctBusy = false;
+  async function submitAccount(e) {
+    e.preventDefault();
+    if (acctBusy) return;
+    const name = $('#acct-name').value.trim();
+    const pw = $('#acct-pass').value;
+    const err = (m) => { $('#acct-error').textContent = m; WR.audio.sfx.nope(); };
+    if (name.length < 3) return err('Your name needs at least 3 characters.');
+    if (pw.length < 6) return err('Your password needs at least 6 characters.');
+    if (acctMode === 'signup' && pw !== $('#acct-pass2').value) return err('The two passwords are not the same.');
+    acctBusy = true;
+    $('#acct-submit').disabled = true;
+    $('#acct-error').textContent = acctMode === 'signup' ? 'Creating your account…' : 'Logging in…';
+    try {
+      const r = acctMode === 'signup' ? await WR.account.signup(name, pw, cloudProfile()) : await WR.account.login(name, pw);
+      const acct = { name: r.name, token: r.token, uid: r.uid, syncedAt: acctMode === 'signup' ? Date.now() : null };
+      $('#acct-pass').value = '';
+      $('#acct-pass2').value = '';
+      const cloud = r.save && r.save.profile;
+      if (acctMode === 'login' && cloud) {
+        const fresh = !profile.stats.rounds;
+        const useCloud = () => { applyCloud(cloud, { ...acct, syncedAt: r.save.at }); };
+        if (fresh) useCloud();
+        else {
+          confirmBox(
+            '☁️ Which warung do you want to keep?',
+            `Online save: Level ${cloud.level || 1}, day ${cloud.day || 1}, 🪙${cloud.coins || 0}\nThis device: Level ${profile.level}, day ${profile.day}, 🪙${profile.coins}`,
+            '☁️ Load online save',
+            useCloud,
+            '📱 Keep this device',
+            () => { setAccount(acct); cloudSync(); toast(`Welcome back, ${acct.name}! This device's warung is saved online now.`, 'good'); show('screen-hub'); postBestDay(); }
+          );
+          return;
+        }
+      } else {
+        setAccount(acct);
+        if (acctMode === 'login') cloudSync();
+        toast(acctMode === 'signup' ? `Account created! Welcome, ${acct.name} 🎉` : `Welcome back, ${acct.name}!`, 'good');
+        show('screen-hub');
+      }
+      WR.audio.sfx.buy();
+      postBestDay();
+    } catch (ex) {
+      err(ex.message === 'timeout' ? "Couldn't reach the server. Check your internet and try again." : ex.message);
+    } finally {
+      acctBusy = false;
+      $('#acct-submit').disabled = false;
+    }
+  }
+
+  function applyCloud(saved, acct) {
+    const keepSettings = profile.settings;
+    profile = normalizeProfile(saved);
+    profile.settings = Object.assign({}, saved.settings || {}, { lang: keepSettings.lang || (saved.settings || {}).lang });
+    profile.account = acct;
+    profile.welcomed = true;
+    saveProfile(true);
+    setCalm(profile.settings.calm !== false);
+    WR.audio.setEnabled(profile.settings.sound !== false);
+    renderAccountChip();
+    toast(`Online save loaded: Level ${profile.level}, day ${profile.day} ☁️`, 'good');
+    show('screen-hub');
+    postBestDay();
   }
 
   WR.onPublicIds = (ids) => {
@@ -152,6 +294,7 @@
     'screen-levels': renderLevels,
     'screen-character': renderCharacter,
     'screen-board': renderBoard,
+    'screen-account': renderAccount,
   };
 
   function show(id, push = true) {
@@ -367,11 +510,16 @@
 
   // ---------------------------------------------------------------- confirm
   let confirmCb = null;
-  function confirmBox(title, text, yesLabel, cb) {
+  let confirmNo = null;
+  function confirmBox(title, text, yesLabel, cb, noLabel, noCb) {
     $('#confirm-title').textContent = title;
     $('#confirm-text').textContent = text;
     $('#btn-confirm-yes').textContent = yesLabel;
+    $('#btn-confirm-no').textContent = noLabel || 'Cancel';
+    $('#btn-confirm-yes').classList.toggle('btn-red', !noCb);
+    $('#btn-confirm-yes').classList.toggle('btn-primary', !!noCb);
     confirmCb = cb;
+    confirmNo = noCb || null;
     show('screen-confirm');
   }
 
@@ -464,12 +612,16 @@
       face: profile.character.face,
       date: Date.now(),
     };
+    const pub = { served: entry.served, coins: entry.coins, combo: entry.combo, day: entry.day, level: entry.level, house: entry.house, face: entry.face };
+    const bd = profile.bestDay;
+    if (r.served > 0 && (!bd || pub.served > bd.served || (pub.served === bd.served && pub.coins > bd.coins))) profile.bestDay = pub;
     let local = null;
     try {
       local = await WR.leaderboard.addLocal(entry);
       profile.lastLocalId = local.id;
     } catch (e) { console.warn(e); }
     await saveProfile();
+    cloudSync();
 
     // ---- results screen
     const record = r.served > prevBest && r.served > 0;
@@ -538,16 +690,21 @@
       rankEl.innerHTML = `${localTxt}<br><small>Public leaderboard is offline here.</small>`;
       return;
     }
+    if (!loggedIn()) {
+      rankEl.innerHTML = `${localTxt}<br><small>🌏 <button class="link-btn inline" data-go-account>Log in or create an account</button> to put your best day on the public leaderboard.</small>`;
+      return;
+    }
     rankEl.innerHTML = `${localTxt}<br><small>🌏 Submitting to the public leaderboard…</small>`;
-    const res = await WR.leaderboard.submitPublic({
-      name: entry.name, served: entry.served, coins: entry.coins, combo: entry.combo, day: entry.day,
-      level: entry.level, house: entry.house, face: entry.face,
-    });
+    const res = await WR.leaderboard.submitPublic(pub, profile.account.token);
     if (res.ok) {
       if (res.id != null) WR.onPublicIds([res.id]);
-      rankEl.innerHTML = res.rank
-        ? `🌏 <b>#${res.rank}</b> on the public leaderboard!<br><small>${localTxt}</small>`
-        : `🌏 Submitted! Not in the public top yet — keep upgrading.<br><small>${localTxt}</small>`;
+      const where = res.rank ? `🌏 <b>#${res.rank}</b> on the public leaderboard` : '🌏 Not in the public top yet — keep upgrading';
+      rankEl.innerHTML = res.best
+        ? `${where}${res.rank ? '!' : ''}<br><small>New best day for ${esc(profile.account.name)} · ${localTxt}</small>`
+        : `${where}<br><small>Your best day (${res.entry ? res.entry.served : '?'} served) stays on the board · ${localTxt}</small>`;
+    } else if (res.status === 401) {
+      setAccount(null);
+      rankEl.innerHTML = `${localTxt}<br><small>🌏 Your login ran out. <button class="link-btn inline" data-go-account>Log in again</button></small>`;
     } else if (res.queued) {
       rankEl.innerHTML = `${localTxt}<br><small>🌏 Couldn't reach the server — your score will upload next time.</small>`;
     } else {
@@ -838,7 +995,12 @@
 
   // ---------------------------------------------------------------- leaderboard
   async function renderBoard() {
-    $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === boardTab));
+    $$('#screen-board .tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === boardTab));
+    const ba = $('#board-account');
+    ba.classList.toggle('hidden', boardTab !== 'public' || !WR.leaderboard.publicAvailable());
+    ba.innerHTML = loggedIn()
+      ? `👤 You play as <b>${esc(profile.account.name)}</b>. Only your best day is shown.`
+      : `🔐 <button class="link-btn inline" data-go-account>Log in or create an account</button> to get your own spot on the board.`;
     const list = $('#board-list');
     const status = $('#board-status');
     list.innerHTML = '<li class="board-empty">Loading…</li>';
@@ -854,9 +1016,9 @@
       const res = await WR.leaderboard.fetchPublic();
       if (boardTab !== 'public') return;
       rows = res.scores;
-      const ids = new Set(profile.publicIds || []);
-      mine = (r) => ids.has(r.id);
-      if (res.live) status.innerHTML = '<span class="dot live"></span> Live: the best single days from every player.';
+      const uid = loggedIn() && profile.account.uid;
+      mine = (r) => !!uid && r.uid === uid;
+      if (res.live) status.innerHTML = '<span class="dot live"></span> Live: each player\'s best single day.';
       else if (res.error === 'unavailable') status.innerHTML = '<span class="dot off"></span> The public leaderboard needs the game to be hosted (npm start or Vercel).';
       else status.innerHTML = `<span class="dot off"></span> Offline — ${res.at ? `showing the copy from ${timeAgo(res.at)}` : 'no saved copy yet'}.`;
     }
@@ -970,7 +1132,23 @@
       saveProfile();
     });
 
-    $$('.tab').forEach((t) => t.addEventListener('click', () => { boardTab = t.dataset.tab; WR.audio.sfx.click(); renderBoard(); }));
+    $$('#screen-board .tab').forEach((t) => t.addEventListener('click', () => { boardTab = t.dataset.tab; WR.audio.sfx.click(); renderBoard(); }));
+
+    // Account
+    $('#btn-account').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-account'); });
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-go-account]')) { WR.audio.sfx.click(); show('screen-account'); } });
+    $$('.acct-tab').forEach((t) => t.addEventListener('click', () => { acctMode = t.dataset.acct; WR.audio.sfx.click(); renderAccount(); }));
+    $('#acct-form').addEventListener('submit', submitAccount);
+    $('#btn-acct-sync').addEventListener('click', async () => {
+      WR.audio.sfx.click();
+      toast((await cloudSync()) ? 'Saved online ☁️' : "Couldn't save right now — will try again", (profile.account && profile.account.syncedAt) ? 'good' : 'bad');
+    });
+    $('#btn-acct-logout').addEventListener('click', () => confirmBox('Log out?', 'Your warung stays on this device and online. Log in again any time with your name and password.', 'Log out', () => {
+      cloudSync();
+      setAccount(null);
+      toast('Logged out');
+      show('screen-hub');
+    }));
 
     $('#btn-mute').addEventListener('click', () => { WR.audio.unlock(); setSound(!profile.settings.sound); });
     $('#btn-pause').addEventListener('click', () => { if (WR.Game.paused) resumeGame(); else pauseGame(); });
@@ -987,17 +1165,18 @@
     $('#btn-clean-done').addEventListener('click', finishClean);
 
     $('#btn-reset').addEventListener('click', () =>
-      confirmBox('Reset everything?', "Your coins, levels, house, upgrades and this device's scores will be deleted. Public scores stay.", 'Reset', async () => {
+      confirmBox('Reset everything?', "Your coins, levels, house, upgrades and this device's scores will be deleted. You'll be logged out, and your online save stays: log in again to get it back.", 'Reset', async () => {
+        clearTimeout(syncTimer);
         await WR.db.clear('profile');
         await WR.db.clear('scores');
-        const keep = { name: profile.name, character: profile.character, settings: profile.settings };
+        const keep = { name: profile.name, character: profile.character, settings: profile.settings, account: null };
         profile = Object.assign(defaultProfile(), keep, { welcomed: true });
         await saveProfile();
         toast('Fresh start! Selamat berjualan 🍜');
         show('screen-hub');
       })
     );
-    $('#btn-confirm-no').addEventListener('click', back);
+    $('#btn-confirm-no').addEventListener('click', () => { const cb = confirmNo; confirmNo = null; confirmCb = null; if (cb) cb(); else back(); });
     $('#btn-confirm-yes').addEventListener('click', () => { const cb = confirmCb; confirmCb = null; if (cb) cb(); });
 
     document.addEventListener('keydown', (e) => {
@@ -1030,6 +1209,7 @@
     setCalm(profile.settings.calm !== false);
     $('#btn-mute').textContent = profile.settings.sound ? '🔊' : '🔇';
     bind();
+    renderAccountChip();
     show('screen-hub', false);
     if (!profile.welcomed) {
       // First visit: create your character before anything else.
@@ -1039,6 +1219,7 @@
       toast('Selamat datang! Create your character 🧑‍🍳');
     } else maybeDailyGift();
     if (WR.leaderboard.publicAvailable()) WR.leaderboard.flushPending().catch(() => {});
+    if (loggedIn() && !profile.account.syncedAt) scheduleCloud(3000);
   }
 
   init();

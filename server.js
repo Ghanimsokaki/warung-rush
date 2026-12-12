@@ -2,25 +2,26 @@
 // Warung Rush server: serves the game and a shared public leaderboard.
 // Zero dependencies — just `node server.js` (or `npm start`).
 //
-//   GET  /api/scores          -> { scores: [...top 50] }
-//   POST /api/scores          -> body { name, served, coins, combo, day }
-//                                returns { id, rank, total, scores }
+//   GET  /api/scores          -> { scores: [...top 50] }  (one entry per account: its best day)
+//   POST /api/scores          -> needs a login token; see lib/api-core.js
+//   GET/POST /api/account     -> sign up, log in, cloud save
 //
-// Scores are kept in data/leaderboard.json (override with DATA_FILE).
-// Environment: PORT (default 8080), HOST (default 0.0.0.0), DATA_FILE.
+// Accounts and scores are kept in data/leaderboard.json (override with DATA_FILE).
+// Environment: PORT (default 8080), HOST (default 0.0.0.0), DATA_FILE, AUTH_SECRET.
 'use strict';
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { validate, cleanName, rankSort, KEEP, SHOW, POST_COOLDOWN_MS } = require('./lib/scores-core');
+const { validate, cleanName } = require('./lib/scores-core');
+const { createApi } = require('./lib/api-core');
+const { fileStore } = require('./lib/stores');
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
 const ROOT = __dirname;
 const DATA_FILE = process.env.DATA_FILE || path.join(ROOT, 'data', 'leaderboard.json');
-const ROUND_SECONDS = 90;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -36,30 +37,18 @@ const MIME = {
 const PUBLIC = [/^\/index\.html$/, /^\/css\/[\w.-]+\.css$/, /^\/js\/[\w.-]+\.js$/, /^\/assets\/[\w./-]+$/];
 
 // ---------------------------------------------------------------- storage
-let scores = load();
-let writing = Promise.resolve();
+const store = fileStore(DATA_FILE);
 
-function load() {
-  try {
-    const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    return Array.isArray(data.scores) ? data.scores : [];
-  } catch (err) {
-    if (err.code !== 'ENOENT') console.warn('Could not read', DATA_FILE, '-', err.message);
-    return [];
-  }
+/** A random signing key for login tokens, kept next to the data file. */
+function loadSecret() {
+  if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
+  const file = path.join(path.dirname(DATA_FILE), 'secret.key');
+  try { return fs.readFileSync(file, 'utf8').trim(); } catch (_) {}
+  const s = crypto.randomBytes(32).toString('hex');
+  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, s, { mode: 0o600 }); } catch (err) { console.warn('Could not save', file, '-', err.message); }
+  return s;
 }
-
-function save() {
-  // Serialize writes and replace the file atomically.
-  const snapshot = JSON.stringify({ scores }, null, 1);
-  writing = writing.then(async () => {
-    await fs.promises.mkdir(path.dirname(DATA_FILE), { recursive: true });
-    const tmp = DATA_FILE + '.' + process.pid + '.tmp';
-    await fs.promises.writeFile(tmp, snapshot);
-    await fs.promises.rename(tmp, DATA_FILE);
-  }).catch((err) => console.error('Saving leaderboard failed:', err.message));
-  return writing;
-}
+const apiCore = createApi(store, { secret: loadSecret() });
 
 // ---------------------------------------------------------------- http helpers
 function send(res, status, body, headers = {}) {
@@ -76,7 +65,7 @@ function send(res, status, body, headers = {}) {
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Access-Control-Max-Age', '86400');
 }
 
@@ -98,7 +87,6 @@ function readJson(req, limit = 2048) {
   });
 }
 
-const lastPost = new Map();
 function clientIp(req) {
   // Only trust X-Forwarded-For when explicitly told we're behind a proxy.
   if (process.env.TRUST_PROXY) {
@@ -107,36 +95,17 @@ function clientIp(req) {
   }
   return req.socket.remoteAddress || 'unknown';
 }
-setInterval(() => {
-  const cutoff = Date.now() - POST_COOLDOWN_MS;
-  for (const [ip, t] of lastPost) if (t < cutoff) lastPost.delete(ip);
-}, 60_000).unref();
 
 // ---------------------------------------------------------------- routes
-async function api(req, res) {
+async function api(route, req, res) {
   cors(res);
   if (req.method === 'OPTIONS') return send(res, 204, '');
-  if (req.method === 'GET') return send(res, 200, { scores: scores.slice(0, SHOW), total: scores.length, roundSeconds: ROUND_SECONDS });
-  if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
-
-  const ip = clientIp(req);
-  const now = Date.now();
-  if (now - (lastPost.get(ip) || 0) < POST_COOLDOWN_MS) return send(res, 429, { error: 'Slow down — one round at a time!' });
-
-  let body;
-  try { body = await readJson(req); } catch (err) { return send(res, err.status || 400, { error: err.message }); }
-  const { entry, error } = validate(body);
-  if (error) return send(res, 400, { error });
-
-  lastPost.set(ip, now);
-  const rec = { id: crypto.randomUUID(), ...entry, date: now };
-  scores.push(rec);
-  scores.sort(rankSort);
-  const total = scores.length;
-  const pos = scores.indexOf(rec);
-  scores = scores.slice(0, KEEP);
-  await save();
-  send(res, 201, { id: rec.id, rank: pos >= 0 && pos < KEEP ? pos + 1 : null, total, scores: scores.slice(0, SHOW) });
+  let body = null;
+  if (req.method === 'POST') {
+    try { body = await readJson(req, route === 'account' ? 128 * 1024 : 4096); } catch (err) { return send(res, err.status || 400, { error: err.message }); }
+  }
+  const r = await apiCore[route](req.method, body, req.headers, clientIp(req));
+  send(res, r.status, r.body, { 'Cache-Control': 'no-store' });
 }
 
 function staticFile(req, res) {
@@ -157,8 +126,9 @@ function staticFile(req, res) {
 
 const server = http.createServer((req, res) => {
   const url = req.url || '/';
-  if (url === '/api/scores' || url.startsWith('/api/scores?')) {
-    api(req, res).catch((err) => {
+  const route = /^\/api\/(scores|account)(?:\?|$)/.exec(url);
+  if (route) {
+    api(route[1], req, res).catch((err) => {
       console.error(err);
       if (!res.headersSent) send(res, 500, { error: 'Server error' });
     });
@@ -170,7 +140,7 @@ const server = http.createServer((req, res) => {
 if (require.main === module) {
   server.listen(PORT, HOST, () => {
     console.log(`🍜 Warung Rush is open at http://localhost:${PORT}`);
-    console.log(`   Leaderboard file: ${DATA_FILE}`);
+    console.log(`   Accounts & leaderboard file: ${DATA_FILE}`);
   });
 }
 

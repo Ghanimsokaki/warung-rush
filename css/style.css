@@ -1511,3 +1511,21 @@ body.calm .spot-arrow { animation: none; }
   .sp-badge { width: 22px; height: 22px; font-size: 14px; left: -6px; }
   .street:has(.seat:nth-child(5)) .sp-badge { display: none; }
 }
+
+/* ============ v6: accounts ============ */
+.account-card { max-width: 460px; }
+.acct-tabs { display: flex; background: #efe4cf; border-radius: 14px; padding: 4px; gap: 4px; margin: 4px 0 12px; }
+.acct-tab { flex: 1; border: 0; background: transparent; padding: 9px 12px; border-radius: 10px; font-weight: 900; font-size: 14px; color: #7a6a4c; }
+.acct-tab.active { background: #fff; color: var(--ink); box-shadow: 0 2px 0 rgba(0, 0, 0, .12); }
+.acct-form .acct-signup-only { display: none; }
+.acct-form.signup .acct-signup-only { display: block; }
+.name-field span small { text-transform: none; letter-spacing: 0; font-weight: 700; color: #a8987a; margin-left: 4px; }
+.acct-error { min-height: 18px; font-size: 13px; font-weight: 800; color: var(--bad); margin: 0 0 10px; }
+.acct-me { display: flex; align-items: center; gap: 12px; background: #f6eddb; border-radius: 16px; padding: 12px 14px; text-align: left; margin-bottom: 8px; }
+.acct-me-face { font-size: 40px; }
+.acct-me b { display: block; font-size: 20px; }
+.acct-me small { color: #7a6a4c; font-weight: 700; }
+.board-account { font-size: 13px; color: #4a3b22; background: #fff3d1; border-radius: 12px; padding: 6px 12px; margin: -4px 0 10px; text-align: left; }
+.board-account.hidden { display: none; }
+.link-btn.inline { margin: 0; padding: 0; font-size: inherit; color: #b5591b; }
+#confirm-text { white-space: pre-line; }

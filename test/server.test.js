@@ -32,28 +32,29 @@ test('serves the game but not private files', async () => {
   assert.equal((await fetch(base + '/data/leaderboard.json')).status, 404);
 });
 
-test('submit and read scores, ranked by customers served', async () => {
-  let res = await fetch(base + '/api/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Budi', served: 12, coins: 100, combo: 5, day: 1 }) });
+test('sign up, post a score and read it back over HTTP', async () => {
+  const post = (url, body, token) => fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
+  let res = await post('/api/scores', { name: 'Budi', served: 12, coins: 100 });
+  assert.equal(res.status, 401, 'anonymous scores are refused');
+  res = await post('/api/account', { action: 'signup', name: 'Budi', password: 'rahasia1' });
   assert.equal(res.status, 201);
-  const first = await res.json();
-  assert.equal(first.rank, 1);
-  assert.ok(first.id);
-
-  // Same IP right away is rate-limited
-  res = await fetch(base + '/api/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Sri', served: 20, coins: 50 }) });
-  assert.equal(res.status, 429);
-
+  const { token } = await res.json();
+  res = await post('/api/scores', { served: 12, coins: 100, combo: 5, day: 1 }, token);
+  assert.equal(res.status, 201);
+  assert.equal((await res.json()).rank, 1);
+  res = await post('/api/scores', { served: 20, coins: 100 }, token);
+  assert.equal(res.status, 429, 'one round at a time');
   res = await fetch(base + '/api/scores');
   const data = await res.json();
   assert.equal(data.scores.length, 1);
   assert.equal(data.scores[0].name, 'Budi');
-  assert.equal(data.scores[0].served, 12);
   assert.ok(fs.existsSync(process.env.DATA_FILE));
+  assert.ok(!fs.readFileSync(process.env.DATA_FILE, 'utf8').includes('rahasia1'), 'passwords are hashed');
 });
 
-test('rejects invalid json and oversized bodies', async () => {
-  let res = await fetch(base + '/api/scores', { method: 'POST', body: '{nope' });
-  assert.ok(res.status === 400 || res.status === 429);
+test('rejects invalid json and wrong methods', async () => {
+  let res = await fetch(base + '/api/account', { method: 'POST', body: '{nope' });
+  assert.equal(res.status, 400);
   res = await fetch(base + '/api/scores', { method: 'DELETE' });
   assert.equal(res.status, 405);
 });

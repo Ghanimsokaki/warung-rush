@@ -158,6 +158,17 @@ WR.levelFromXp = (xp) => {
 };
 WR.REPUTATION_STEP = 0.03;
 
+// Tante Borong: a rich auntie who buys a bit of everything, in bulk. High-level only.
+WR.BORONG = {
+  level: 23,       // she starts visiting at this level
+  twiceLevel: 28,  // from here she can come twice a day
+  face: '👸🏽',
+  name: 'Tante Borong',
+  pay: 4,          // her whole order pays x4
+  xp: 5,           // bonus XP when you finish her order
+  maxLines: 5,
+};
+
 // What every level unlocks. Levels with nothing else give a reputation bonus (+3% coins).
 WR.LEVEL_UNLOCKS = (function () {
   const map = {};
@@ -169,6 +180,8 @@ WR.LEVEL_UNLOCKS = (function () {
   WR.HOUSES.forEach((h, i) => i && add(h.level, h.icon, `House: ${h.name}`, 'house'));
   add(WR.CUSTOM_LEVEL, '🏭', 'Factory: design your own product', 'factory');
   WR.HATS.forEach((h) => h.level > 1 && add(h.level, h.icon, `Hat for your character: ${h.name}`, 'hat'));
+  add(WR.BORONG.level, '🛍️', 'Special customer: Tante Borong buys a huge order (pays x4)', 'special');
+  add(WR.BORONG.twiceLevel, '🛍️', 'Tante Borong can visit twice a day', 'special');
   add(WR.FACTORY_LEVEL, '⚙️', 'Factory production lines (free stock every night)', 'factory');
   for (let L = 2; L <= WR.MAX_LEVEL; L++) if (!map[L]) add(L, '🌟', `Reputation: +${WR.REPUTATION_STEP * 100}% coins`, 'rep');
   return map;

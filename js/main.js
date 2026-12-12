@@ -286,7 +286,8 @@
 
     const podiumPct = r.served > 0 ? [0.25, 0.15, 0.05][r.place - 1] || 0 : 0;
     const raceBonus = Math.round(r.coins * podiumPct);
-    const xpGain = r.served + (r.served > 0 ? [5, 3, 1][r.place - 1] || 0 : 0);
+    const borongXp = r.borong ? r.borong.served * WR.BORONG.xp : 0;
+    const xpGain = r.served + (r.served > 0 ? [5, 3, 1][r.place - 1] || 0 : 0) + borongXp;
 
     profile.coins = Math.max(0, profile.coins + r.coins + raceBonus - r.spent);
     profile.day += 1;
@@ -357,6 +358,11 @@
     const notes = [];
     if (raceBonus) notes.push(`🏆 Podium bonus <b>+${raceBonus}</b> coins`);
     if (r.events && r.events.length) notes.push(`🎲 Events: ${r.events.map((id) => WR.EVENTS.find((e) => e.id === id).icon).join(' ')}`);
+    if (r.borong && r.borong.came) {
+      notes.push(r.borong.served
+        ? `🛍️ Tante Borong bought it all: <b>+${r.borong.coins}</b> coins, +${borongXp} XP`
+        : `🛍️ Tante Borong left without her shopping 💅`);
+    }
     if (made.length) notes.push(`🏭 Made overnight: ${made.join(' ')}`);
     if (r.clean < 100) notes.push(`🧹 Your warung is ${r.clean}% clean — tidy up in <b>Clean up</b> or close for a deep clean`);
     const soldOut = WR.SHELF.filter((it) => profile.upgrades.owned[it.id] && !(profile.shelf[it.id] > 0));

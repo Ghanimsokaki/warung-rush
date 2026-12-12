@@ -1222,3 +1222,35 @@ body.cleaning .race, body.cleaning .hud .timer { opacity: .4; }
   .floor { row-gap: 44px; }
   .topdown .street { min-height: 190px; }
 }
+
+/* Tante Borong: the big shopper */
+.customer.borong { z-index: 5; width: min(240px, 170%); }
+.customer.borong .bubble {
+  max-width: 100%; background: linear-gradient(#fffaf0, #fff1c9);
+  box-shadow: 0 0 0 3px #ff7ac8, 0 0 22px rgba(255, 122, 200, .55), 0 4px 0 rgba(0,0,0,.18);
+}
+.customer.borong .bubble::after { border-top-color: #fff1c9; }
+.customer.borong .oi { width: 42px; height: 42px; }
+.customer.borong .oi-e { font-size: 26px; }
+.customer.borong .oi-q { background: #d6249f; }
+.customer.borong .face { font-size: 74px; animation: borongSway 1.4s ease-in-out infinite; }
+@keyframes borongSway { 50% { transform: rotate(-4deg) translateY(-2px); } }
+.customer.borong .bags { position: absolute; left: -22px; bottom: 0; font-size: 26px; transform: rotate(-12deg); }
+.customer.borong .bags.r { left: auto; right: -26px; bottom: 6px; transform: rotate(12deg); }
+.customer.borong .cname { background: linear-gradient(90deg, #d6249f, #ff7ac8); color: #fff; font-size: 12px; }
+.customer.borong .cname .left { background: rgba(255,255,255,.3); border-radius: 6px; padding: 0 4px; margin-left: 2px; }
+.customer.borong .patience { max-width: 150px; }
+.borong-pop b { color: #ff7ac8; font-size: 58px; }
+@media (max-width: 760px) {
+  .customer.borong { width: 210%; }
+  .customer.borong .oi { width: 28px; height: 28px; }
+  .customer.borong .oi-e { font-size: 17px; }
+  .customer.borong .face { font-size: 46px; }
+  .customer.borong .bags { font-size: 18px; left: -14px; }
+  .customer.borong .bags.r { right: -16px; }
+  .borong-pop b { font-size: 40px; }
+}
+@media (max-width: 760px) {
+  .event-banner { white-space: normal; width: 92vw; font-size: 26px; line-height: 1.1; }
+  .event-banner small { font-size: 14px; margin-top: 4px; }
+}

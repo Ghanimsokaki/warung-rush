@@ -35,6 +35,16 @@
     return { racers, place: 1, lastPlace: 1, len: 10 };
   }
 
+  /** When Tante Borong shows up today (seconds into the day). */
+  function borongTimes(level) {
+    const B = WR.BORONG;
+    const R = WR.CONFIG.roundSeconds;
+    if (level < B.level) return [];
+    const times = [rand(R * 0.22, R * 0.5)];
+    if (level >= B.twiceLevel) times.push(rand(R * 0.58, R * 0.72));
+    return times.filter((t) => t < R - 25);
+  }
+
   function buildState(profile, raceInfo) {
     const up = profile.upgrades;
     const g = up.g;
@@ -70,6 +80,8 @@
     return {
       closed: false,
       deepClean: 0,
+      borongAt: borongTimes(profile.level || 1),
+      borong: { came: 0, served: 0, lost: 0, coins: 0 },
       dirt: (profile.dirt || []).slice(0, MAX_DIRT).map((d) => ({ ...d, id: ++uid })),
       bank: profile.coins,
       race: buildRace(profile, raceInfo),
@@ -561,21 +573,37 @@
     });
   }
 
-  function spawnCustomer(force) {
+  /** Tante Borong wants a bit of almost everything, several of each. */
+  function borongOrder() {
+    const all = [...S.stations, ...S.shelf].map((s) => s.p);
+    for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+    return all.slice(0, WR.BORONG.maxLines).map((p) => {
+      const st = S.byId[p.id];
+      const qty = st.shelf ? 3 + Math.floor(Math.random() * 3) : p.batch > 1 ? 3 + Math.floor(Math.random() * 4) : 2 + Math.floor(Math.random() * 3);
+      return { pid: p.id, qty, got: 0 };
+    });
+  }
+
+  function spawnCustomer(force, special) {
     const freeSeats = S.seats.filter((s) => !s.customer && (force || S.elapsed >= s.freeAt));
     if (!freeSeats.length) return false;
-    const seat = pick(freeSeats);
-    const order = orderFor();
+    const borong = special === 'borong';
+    // She likes a seat in the middle where everyone can see her shopping.
+    const seat = borong ? freeSeats.sort((a, b) => Math.abs(S.seats.indexOf(a) - (S.seats.length - 1) / 2) - Math.abs(S.seats.indexOf(b) - (S.seats.length - 1) / 2))[0] : pick(freeSeats);
+    const order = borong ? borongOrder() : orderFor();
     const items = order.reduce((n, l) => n + l.qty, 0);
-    const vip = S.elapsed > 8 && Math.random() < 0.07;
-    const patience = (14 + items * 3.2) * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1) * (0.6 + 0.4 * cleanFrac());
-    const [face, kind] = pick(WR.FACES);
-    const name = pick(WR.CUSTOMER_NAMES[kind]);
+    const vip = !borong && S.elapsed > 8 && Math.random() < 0.07;
+    const base = borong ? 26 + items * 2.4 : 14 + items * 3.2;
+    const patience = base * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1) * (0.6 + 0.4 * cleanFrac());
+    const [face, kind] = borong ? [WR.BORONG.face, 'f'] : pick(WR.FACES);
+    const name = borong ? WR.BORONG.name : pick(WR.CUSTOMER_NAMES[kind]);
     const c = {
       id: ++uid,
       face,
       name: vip ? 'VIP ' + name : name,
       order,
+      items,
+      borong,
       vip,
       patience,
       max: patience,
@@ -584,20 +612,30 @@
     };
     seat.customer = c;
     const el = document.createElement('div');
-    el.className = 'customer' + (vip ? ' vip' : '');
+    el.className = 'customer' + (vip ? ' vip' : '') + (borong ? ' borong' : '');
     el.innerHTML = `
       <div class="bubble">${order
         .map((l) => `<div class="oi" data-pid="${l.pid}"><span class="oi-e">${S.byId[l.pid].p.emoji}</span><span class="oi-q"></span></div>`)
         .join('')}</div>
-      <div class="face"><span class="face-e">${c.face}</span><span class="mood">🙂</span>${vip ? '<span class="crown">👑</span>' : ''}</div>
-      <div class="cname">${c.name}</div>
+      <div class="face"><span class="face-e">${c.face}</span><span class="mood">🙂</span>${vip ? '<span class="crown">👑</span>' : ''}${borong ? '<span class="bags">🛍️</span><span class="bags r">🛍️</span>' : ''}</div>
+      <div class="cname">${c.name}${borong ? ' <b class="left"></b>' : ''}</div>
       <div class="patience"><i></i></div>`;
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); serveCustomer(c, true); });
     c.el = el;
-    c.ui = { bar: el.querySelector('.patience i'), mood: el.querySelector('.mood'), items: [...el.querySelectorAll('.oi')] };
+    c.ui = { bar: el.querySelector('.patience i'), mood: el.querySelector('.mood'), items: [...el.querySelectorAll('.oi')], left: el.querySelector('.left') };
     seat.el.appendChild(el);
     updateOrderView(c);
     if (vip) WR.audio.sfx.vip();
+    if (borong) {
+      S.borong.came++;
+      const b = $('#event-banner');
+      b.innerHTML = `🛍️ Tante Borong datang!<small>She wants ${items} items — finish her whole order for x${WR.BORONG.pay} coins!</small>`;
+      b.classList.remove('show');
+      void b.offsetWidth;
+      b.classList.add('show');
+      WR.audio.sfx.vip();
+      setTimeout(() => WR.audio.sfx.event(), 250);
+    }
     return true;
   }
 
@@ -610,6 +648,7 @@
       el.querySelector('.oi-q').textContent = left > 1 ? '×' + left : '';
       el.classList.toggle('done', left === 0);
     });
+    if (c.ui.left) c.ui.left.textContent = `${c.order.reduce((n, l) => n + need(l), 0)} left`;
   }
 
   function waitingCustomers() {
@@ -675,11 +714,16 @@
     S.combo++;
     S.bestCombo = Math.max(S.bestCombo, S.combo);
     const comboMult = 1 + Math.min(S.combo, 25) * 0.04;
-    const total = Math.max(1, Math.round((base + tip) * comboMult * (c.vip ? 2.5 : 1) * (S.rush ? 1.5 : 1) * S.payMult * (S.bloggerLeft > 0 ? 3 : 1) * (eventOn('happy') ? 2 : 1)));
+    const total = Math.max(1, Math.round((base + tip) * comboMult * (c.vip ? 2.5 : 1) * (S.rush ? 1.5 : 1) * S.payMult * (S.bloggerLeft > 0 ? 3 : 1) * (eventOn('happy') ? 2 : 1) * (c.borong ? WR.BORONG.pay : 1)));
     if (S.bloggerLeft > 0) S.bloggerLeft--;
     S.coins += total;
     S.served++;
     if (c.vip) S.vipServed++;
+    if (c.borong) {
+      S.borong.served++;
+      S.borong.coins += total;
+      borongPop(total);
+    }
     WR.audio.sfx.pay();
     const mood = frac > 0.6 ? '😍' : frac > 0.3 ? '😊' : '😅';
     c.ui.mood.textContent = mood;
@@ -692,6 +736,7 @@
   function customerAngry(c) {
     c.done = true;
     S.lost++;
+    if (c.borong) { S.borong.lost++; floatText(c.el, 'Tante Borong is upset!', 'bad', 'Hmph! 💅'); }
     if (S.combo >= 3) floatText(c.el, 'Combo lost!', 'bad');
     S.combo = 0;
     c.ui.mood.textContent = '😡';
@@ -831,6 +876,9 @@
         S.spawnT = 0.15; // no seat free yet, try again shortly
       }
     }
+
+    // Tante Borong arrives at her time, as soon as a seat is free and you're open.
+    if (S.borongAt.length && S.elapsed >= S.borongAt[0] && !S.closed && spawnCustomer(false, 'borong')) S.borongAt.shift();
 
     for (const c of waitingCustomers()) {
       if (c.done) continue;
@@ -1024,6 +1072,15 @@
     }
   }
 
+  function borongPop(total) {
+    const el = document.createElement('div');
+    el.className = 'combo-pop borong-pop';
+    el.innerHTML = `<b>🛍️ BORONG!</b><small>Tante Borong paid 🪙${total}</small>`;
+    $('#fx').appendChild(el);
+    WR.audio.sfx.record();
+    setTimeout(() => el.remove(), 1600);
+  }
+
   function comboPop(n) {
     const el = document.createElement('div');
     el.className = 'combo-pop';
@@ -1093,6 +1150,7 @@
       lost: S.lost,
       vip: S.vipServed,
       dirt: saveDirt(),
+      borong: { ...S.borong },
       clean: Math.round(cleanliness()),
     };
     // Customers still waiting leave when the shutters come down.

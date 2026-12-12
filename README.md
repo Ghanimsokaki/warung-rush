@@ -46,6 +46,7 @@ on-device board).
 | 🎲 **Events** | Rain, a food blogger, festival night, a thieving cat, a power cut, a tour bus, happy hour. They unlock as you level up. |
 | 🪧 **Close / open** | Tap 🪧 (or `C`) to close for a moment: no new customers come, customers already seated can still be served, cargo arrives instantly, and you can **Deep clean**. Tap *Buka lagi* to reopen. The clock keeps running, and so do your rivals! |
 | 🧹 **Cleaning** | Customers leave trash, and cooking sometimes spills. The ✨ meter loses 7 % for each mess. Lower cleanliness means less patience and smaller tips. Tap a mess to clean it (puddles take two taps). Mess carries over to the next day. |
+| 🛍️ **Tante Borong** | From level 23 a rich auntie visits once a day (twice from level 28). She orders a huge basket: up to 5 different products, several of each. Finish her whole order and it pays ×4, plus 5 bonus XP. Stock the shelf before she arrives! |
 | ⏱ **Rush hour** | The last 20 s: customers arrive faster and pay ×1.5. |
 | 🔥 **Combo** | Each happy customer in a row adds +4 % coins (up to +100 %). Someone walks out, and it resets. 👑 VIPs pay ×2.5. |
 

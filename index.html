@@ -183,10 +183,25 @@
         <div class="hub-stats" id="hub-stats"></div>
         <div class="hub-settings">
           <button class="chip-btn" id="btn-account" title="Log in to join the public leaderboard and save online">🔐 Log in</button>
+          <button class="chip-btn" id="btn-hub-tut" title="Play Mbok Darmi's tutorial again">🎓 Tutorial</button>
           <button class="chip-btn" id="btn-calm" title="Fewer moving and flashing effects">🌙 Calm effects</button>
           <button class="chip-btn" id="btn-lang" title="Choose your language" data-noi18n>🌐 English</button>
         </div>
         <button class="link-btn" id="btn-reset">Reset progress</button>
+      </div>
+    </section>
+
+    <!-- ============ FIRST VISIT: LANGUAGE (shown in both languages) ============ -->
+    <section class="screen hidden" id="screen-lang" data-noi18n>
+      <div class="card lang-card">
+        <div class="lang-wave">👵🏽</div>
+        <h2>Selamat datang! <small>Welcome!</small></h2>
+        <p class="lang-sub">Choose your language<br /><b>Pilih bahasamu</b></p>
+        <div class="lang-choices">
+          <button class="lang-choice" data-first-lang="en"><span>🇬🇧</span><b>English</b><small>Play in English</small></button>
+          <button class="lang-choice" data-first-lang="id"><span>🇮🇩</span><b>Bahasa Indonesia</b><small>Main dalam Bahasa Indonesia</small></button>
+        </div>
+        <p class="lang-note">You can change it later in 🌐 · Bisa diganti nanti di 🌐</p>
       </div>
     </section>
 
@@ -339,6 +354,7 @@
           <li><span class="big-e">🍽</span><div><b>Tap the tray</b> under a station (or tap a <b>customer</b>) to hand food over. The most impatient customer is served first.</div></li>
           <li><span class="big-e">🍽️</span><div>From level 4 the <b>Meja Racik</b> opens: <b>combine two foods</b> into a special dish, like 🧋+🍤 → 🍱 Paket Hemat. Tap the dish to combine one of each ingredient, then serve it. Merged dishes pay <b>much more</b> than the two foods alone. Serving a customer who wants one combines it for you if the ingredients are ready.</div></li>
           <li><span class="big-e">🎭</span><div><b>Special customers</b> drop by as you level up: 👴🏽 Opa Sabar waits forever, 🧒🏻 school kids are in a hurry, 👷🏽‍♂️ Pak Kuli orders a big pile, 🧑🏽🛵 Mas Ojol has a delivery order, 🧕🏻 Bu RT brings her friends, 💁🏻‍♀️ Selebgram Sasa makes you <b>viral</b> (x3 coins) if you serve her fast, and 🧐 the food critic wants your best dish and pays x3.</div></li>
+          <li><span class="big-e">⏳</span><div>The <b>⏳ bar</b> under each customer is their <b>patience</b>, with the <b>seconds</b> they will still wait. It goes green → yellow → red. If it runs out, they walk out. A clean, cozy warung makes them wait longer.</div></li>
           <li><span class="big-e">🗄️</span><div><b>Shelf goods</b> are ready to sell but run out. Tap <b>📦</b> to order a cargo crate; the 🚚 truck brings it in a few seconds.</div></li>
           <li><span class="big-e">🪧</span><div>Tap <b>🪧</b> (or <kbd>C</kbd>) to <b>close</b> for a moment: no new customers, cargo arrives instantly and you can deep clean. Then open again. The clock keeps running!</div></li>
           <li><span class="big-e">🧹</span><div>Customers leave <b>trash</b> and cooking makes spills. A dirty warung makes customers impatient and they tip less. <b>Tap trash</b> to clean it.</div></li>

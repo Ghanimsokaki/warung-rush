@@ -1761,7 +1761,9 @@
     $('#btn-calm').addEventListener('click', () => { WR.audio.sfx.click(); setCalm(!profile.settings.calm); });
     $('#btn-daily-claim').addEventListener('click', claimDaily);
     $('#lucky-boxes').addEventListener('click', (e) => { const b = e.target.closest('[data-box]'); if (b) openBox(Number(b.dataset.box)); });
-    $('#btn-replay-tut').addEventListener('click', () => { profile.tutorialDone = false; saveProfile(); hideScreens(); play(); });
+    $('#btn-replay-tut').addEventListener('click', replayTutorial);
+    $('#btn-hub-tut').addEventListener('click', replayTutorial);
+    $$('[data-first-lang]').forEach((b) => b.addEventListener('click', () => chooseFirstLang(b.dataset.firstLang)));
     $('#btn-clean-done').addEventListener('click', finishClean);
 
     // Reset only wipes this device. It never calls the account API, so the online save stays.
@@ -1828,14 +1830,36 @@
     refreshMe();
     show('screen-hub', false);
     if (!profile.welcomed) {
-      // First visit: create your character before anything else.
-      profile.welcomed = true;
-      saveProfile();
-      show('screen-character');
-      toast('Selamat datang! Create your character 🧑‍🍳');
+      // First visit: choose the language, then create your character, then the tutorial.
+      if (!WR.i18n.chosen) show('screen-lang');
+      else welcome();
     } else if (!maybeDailyGift()) setTimeout(maybeHubTour, 600);
     if (WR.leaderboard.publicAvailable()) WR.leaderboard.flushPending().catch(() => {});
     if (loggedIn() && !profile.account.syncedAt) scheduleCloud(3000);
+  }
+
+  function welcome() {
+    profile.welcomed = true;
+    saveProfile();
+    show('screen-hub', false); // so "Done" on the character screen goes to the warung, not back here
+    show('screen-character');
+    toast('Selamat datang! Create your character 🧑‍🍳');
+  }
+  function chooseFirstLang(code) {
+    WR.audio.sfx.click();
+    // Another language reloads the page; the character screen follows after the reload.
+    if (WR.i18n.choose(code)) return;
+    welcome();
+  }
+  function replayTutorial() {
+    WR.audio.sfx.click();
+    if (WR.Game.running) return;
+    confirmBox('🎓 Play the tutorial again?', 'Mbok Darmi shows you how to cook, serve and clean again, at the start of your next day.', '🎓 Start', () => {
+      profile.tutorialDone = false;
+      saveProfile();
+      hideScreens();
+      play();
+    }, 'Not now', () => show('screen-hub'));
   }
 
   init();

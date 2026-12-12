@@ -164,6 +164,16 @@
       try { localStorage.setItem('wr-lang', code); } catch (e) { return; }
       location.reload();
     },
+    /** Has the player picked a language yet (first visit)? */
+    get chosen() { try { return !!localStorage.getItem('wr-lang'); } catch (e) { return true; } },
+    /** First-visit choice: remember it; returns true when the page reloads to switch. */
+    choose(code) {
+      if (!LANGS[code]) return false;
+      try { localStorage.setItem('wr-lang', code); } catch (e) { return false; }
+      if (code === lang) return false;
+      location.reload();
+      return true;
+    },
   };
   if (lang !== 'en') start();
 })();

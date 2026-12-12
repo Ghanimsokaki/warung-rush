@@ -44,6 +44,7 @@ on-device board).
 | | |
 |---|---|
 | 👆 **Cook** | Tap a station (`1`–`8`). Keep tapping while it cooks to *stir* it faster. |
+| ⏳ **Patience** | The bar under each customer shows the **seconds** they will still wait (about 26 s for one item, more for bigger orders). It turns green → yellow → red; when it runs out they walk out. A clean, cozy warung makes them wait longer. |
 | 🍽 **Serve** | Tap a station's tray (`Q`–`I`) or a shelf item (`A`–`H`) to hand it to the most impatient customer who wants it, or tap a customer to give them everything that's ready. `Space` serves the most urgent customer. |
 | 📦 **Cargo** | Tap 📦 on a shelf item (`Shift`+`A`–`H`) to order a crate. It costs coins and the 🚚 truck takes a few seconds. |
 | 🏁 **Race** | Every day is a race against three rival warungs, a 👻 ghost of your best day and the 🏆 public #1. Finish 1st/2nd/3rd for +25/15/5% coins and bonus XP. |
@@ -59,9 +60,9 @@ on-device board).
 `Esc` pauses, and you can close the warung early from the pause menu (the day still counts). The game
 also pauses when you switch tabs. `M` mutes.
 
-**First time?** Your first day starts with a short tutorial: Mbok Darmi 👵🏽 walks you through cooking,
-serving, shelf goods, cargo, cleaning, closing and the race while the clock waits. You can skip it or replay it
-from *How to play*.
+**First time?** You pick your language first (English or Bahasa Indonesia), then make your character. Your first
+day starts with a short tutorial: Mbok Darmi 👵🏽 shows you how to cook, serve and clean while the clock waits.
+You can skip it, and replay it any time with **🎓 Tutorial** on the main screen or in *How to play*.
 
 After that she keeps helping: a **tour of the warung** after your first day, a short explanation the **first time you
 open each area**, and a tip (the game pauses) the first time something new happens during a day: a VIP, a special

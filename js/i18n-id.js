@@ -764,5 +764,14 @@ WR.I18N_ID = {
   "Fill the shelf": "Isi penuh rak",
   "Clean the warung": "Bersihkan warung",
   "Use it while testing with free things.": "Pakai saat tes dengan barang gratis.",
-  "Current #1:": "#1 sekarang:"
+  "Current #1:": "#1 sekarang:",
+  "See the <b>⏳ bar</b> under each customer? It shows how long they will wait. The number is the <b>seconds left</b>. It goes <b>green → yellow → red</b>: serve them before it runs out!": "Lihat <b>bar ⏳</b> di bawah setiap pelanggan? Itu menunjukkan berapa lama mereka mau menunggu. Angkanya adalah <b>sisa detik</b>. Warnanya <b>hijau → kuning → merah</b>: layani sebelum habis!",
+  "Oh! A customer <b>walked out</b> 😤. The <b>⏳ bar</b> under each customer shows the <b>seconds</b> they will still wait: green, then yellow, then red. Serve before it runs out, or your combo resets. Cooking ahead helps!": "Yah! Ada pelanggan yang <b>pergi</b> 😤. <b>Bar ⏳</b> di bawah setiap pelanggan menunjukkan <b>detik</b> yang masih mau mereka tunggu: hijau, lalu kuning, lalu merah. Layani sebelum habis, atau kombomu kembali ke 0. Masak duluan itu membantu!",
+  "Patience: seconds this customer will wait": "Kesabaran: detik yang masih mau ditunggu pelanggan ini",
+  "Play Mbok Darmi's tutorial again": "Main lagi tutorial Mbok Darmi",
+  "🎓 Play the tutorial again?": "🎓 Main tutorial lagi?",
+  "Mbok Darmi shows you how to cook, serve and clean again, at the start of your next day.": "Mbok Darmi menunjukkan lagi cara memasak, menyajikan dan membersihkan, di awal hari berikutnya.",
+  "🎓 Start": "🎓 Mulai",
+  "Not now": "Nanti saja",
+  "The <b>⏳ bar</b> under each customer is their <b>patience</b>, with the <b>seconds</b> they will still wait. It goes green → yellow → red. If it runs out, they walk out. A clean, cozy warung makes them wait longer.": "<b>Bar ⏳</b> di bawah setiap pelanggan adalah <b>kesabaran</b> mereka, dengan <b>detik</b> yang masih mau mereka tunggu. Warnanya hijau → kuning → merah. Kalau habis, mereka pergi. Warung yang bersih dan nyaman bikin mereka menunggu lebih lama."
 };

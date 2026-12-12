@@ -744,8 +744,9 @@
     const order = fixedOrder || (borong ? borongOrder() : sp ? specialOrder(sp) : orderFor());
     const items = order.reduce((n, l) => n + l.qty, 0);
     const vip = !borong && !sp && !fixedOrder && S.elapsed > 8 && Math.random() < 0.07;
-    const base = borong ? 26 + items * 2.4 : 14 + items * 3.2;
-    const patience = fixedOrder ? 999 : base * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1) * (0.6 + 0.4 * cleanFrac()) * ((sp && sp.patience) || 1);
+    // Seconds a customer waits: about 26s for one item, more for bigger orders.
+    const base = borong ? 36 + items * 3 : 22 + items * 4.2;
+    const patience = fixedOrder ? 999 : base * S.patienceMult * (vip ? 0.8 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1) * (0.75 + 0.25 * cleanFrac()) * ((sp && sp.patience) || 1);
     const [face, kind] = borong ? [WR.BORONG.face, 'f'] : sp ? [sp.face, 'n'] : pick(WR.FACES);
     const name = borong ? WR.BORONG.name : sp ? sp.name : (friend ? 'Teman ' : '') + pick(WR.CUSTOMER_NAMES[kind]);
     const c = {
@@ -773,12 +774,13 @@
       <div class="face"><span class="face-e">${c.face}</span><span class="mood">🙂</span>${vip ? '<span class="crown">👑</span>' : ''}${borong ? '<span class="bags">🛍️</span><span class="bags r">🛍️</span>' : ''}${sp ? `<span class="sp-badge">${sp.badge}</span>` : ''}${friend ? '<span class="sp-badge">💬</span>' : ''}</div>
       <div class="cname">${c.name}${borong ? ' <b class="left"></b>' : ''}</div>
       ${sp ? `<div class="ctag">${sp.tag}</div>` : ''}
-      <div class="patience"><i></i></div>`;
+      <div class="patience${fixedOrder ? ' calm' : ''}" title="Patience: seconds this customer will wait"><i></i><span class="pt-ico">⏳</span><b class="pt-s"></b></div>`;
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); serveCustomer(c, true); });
     c.el = el;
-    c.ui = { bar: el.querySelector('.patience i'), mood: el.querySelector('.mood'), items: [...el.querySelectorAll('.oi')], left: el.querySelector('.left') };
+    c.ui = { bar: el.querySelector('.patience i'), secs: el.querySelector('.pt-s'), mood: el.querySelector('.mood'), items: [...el.querySelectorAll('.oi')], left: el.querySelector('.left') };
     seat.el.appendChild(el);
     updateOrderView(c);
+    if (!fixedOrder && !S.tutorial) setTimeout(() => { if (!c.done) tipOnce('patience', 'See the <b>⏳ bar</b> under each customer? It shows how long they will wait. The number is the <b>seconds left</b>. It goes <b>green → yellow → red</b>: serve them before it runs out!', () => c.el); }, 1500);
     if (vip) {
       WR.audio.sfx.vip();
       setTimeout(() => { if (!c.done) tipOnce('vip', 'A <b>VIP 👑</b>! VIPs pay <b>x2.5</b>, but they are a bit less patient. Serve them first!', () => c.el); }, 300);
@@ -949,7 +951,7 @@
   function customerAngry(c) {
     c.done = true;
     S.lost++;
-    setTimeout(() => tipOnce('angry', 'Oh! A customer <b>walked out</b> 😤. The <b>bar under each customer</b> is their patience: green, then yellow, then red. Serve before it runs out, or your combo resets. Cooking ahead helps!', () => $('#seats')), 700);
+    setTimeout(() => tipOnce('angry', 'Oh! A customer <b>walked out</b> 😤. The <b>⏳ bar</b> under each customer shows the <b>seconds</b> they will still wait: green, then yellow, then red. Serve before it runs out, or your combo resets. Cooking ahead helps!', () => $('#seats')), 700);
     if (c.sp && c.sp.effect === 'viral') {
       // A bad review keeps people away for a little while.
       S.quietT = 7;
@@ -1251,7 +1253,9 @@
       if (c.done) continue;
       const frac = clamp(c.patience / c.max, 0, 1);
       c.ui.bar.style.transform = `scaleX(${frac})`;
-      const mood = frac > 0.6 ? '🙂' : frac > 0.3 ? '😐' : '😠';
+      const secs = c.max >= 999 ? '' : `${Math.max(0, Math.ceil(c.patience))}s`;
+      if (c.view.secs !== secs) { c.view.secs = secs; c.ui.secs.textContent = secs; }
+      const mood = frac > 0.6 ? '😊' : frac > 0.3 ? '😐' : '😠';
       const level = frac > 0.6 ? 'ok' : frac > 0.3 ? 'meh' : 'bad';
       if (c.view.level !== level) {
         c.view.level = level;

@@ -428,82 +428,104 @@
 
     <!-- ============ ADMIN (admin accounts only) ============ -->
     <section class="screen hidden" id="screen-admin">
-      <div class="card board-card admin-card">
-        <div class="card-head">
-          <h2>🛡️ Admin</h2>
-          <button class="btn btn-ghost" id="btn-admin-refresh">🔄 Refresh</button>
-        </div>
-        <div class="tabs admin-tabs" role="tablist">
-          <button class="tab active" data-atab="stats" role="tab">📊 Stats</button>
-          <button class="tab" data-atab="board" role="tab">🏆 Board</button>
-          <button class="tab" data-atab="give" role="tab">🎁 Give</button>
-          <button class="tab" data-atab="me" role="tab">🧪 Test</button>
-        </div>
-        <p class="admin-msg" id="admin-msg" role="status"></p>
+      <div class="card admin-card">
+        <header class="ad-head">
+          <div class="ad-id">
+            <span class="ad-avatar" id="ad-avatar">🧑🏽</span>
+            <span class="ad-id-text"><b id="ad-me" data-noi18n>Admin</b><small>🛡️ Admin</small></span>
+          </div>
+          <div class="ad-head-btns">
+            <button class="ad-icon-btn" id="btn-admin-refresh" title="Refresh" aria-label="Refresh">🔄</button>
+            <button class="ad-icon-btn" data-back title="Close" aria-label="Close">✕</button>
+          </div>
+          <div class="ad-chips" id="ad-chips"></div>
+        </header>
+
+        <nav class="ad-tabs" role="tablist">
+          <button class="ad-tab active" data-atab="stats" role="tab"><span>📊</span><b>Stats</b></button>
+          <button class="ad-tab" data-atab="board" role="tab"><span>🏆</span><b>Board</b></button>
+          <button class="ad-tab" data-atab="give" role="tab"><span>🎁</span><b>Give</b></button>
+          <button class="ad-tab" data-atab="me" role="tab"><span>🧪</span><b>Test</b></button>
+        </nav>
+
+        <div class="ad-msg" id="admin-msg" role="status"></div>
+
         <div class="admin-scroll">
+          <!-- Stats -->
           <div class="admin-pane" data-apane="stats"><div id="admin-stats"></div></div>
 
+          <!-- Board -->
           <div class="admin-pane hidden" data-apane="board">
-            <p class="card-note"><b>Remove</b> takes a day off the leaderboard; the player can post again. <b>Ban</b> removes it and stops that account from posting. Neither touches the player's save.</p>
-            <form class="admin-ban-row" id="admin-ban-form" autocomplete="off">
-              <input id="admin-ban-name" maxlength="16" placeholder="Player name" autocomplete="off" />
-              <button class="btn btn-red" type="submit">🚫 Ban</button>
-            </form>
-            <h3>🏆 On the leaderboard <small id="admin-count"></small></h3>
-            <ol class="admin-list" id="admin-list"></ol>
-            <h3>🚫 Banned players</h3>
-            <ol class="admin-list" id="admin-bans"></ol>
+            <div class="ad-search"><span>🔎</span><input id="admin-search" placeholder="Search players" autocomplete="off" /><small id="admin-count"></small></div>
+            <ol class="ad-rows" id="admin-list"></ol>
+            <details class="ad-box" id="ad-bans-box">
+              <summary>🚫 Bans <small id="ad-ban-count"></small></summary>
+              <p class="ad-help"><b>Remove</b> takes a day off the leaderboard; the player can post again. <b>Ban</b> removes it and stops that account from posting. Neither touches the player's save.</p>
+              <form class="ad-inline" id="admin-ban-form" autocomplete="off">
+                <input id="admin-ban-name" maxlength="16" placeholder="Player name" autocomplete="off" list="ad-names" />
+                <button class="btn btn-red" type="submit">🚫 Ban</button>
+              </form>
+              <ol class="ad-rows" id="admin-bans"></ol>
+            </details>
           </div>
 
+          <!-- Give -->
           <div class="admin-pane hidden" data-apane="give">
-            <h3>🎁 Send a gift</h3>
-            <p class="card-note">The player gets it the next time they open the game while logged in. You can send one to yourself too.</p>
-            <form class="admin-form" id="admin-gift-form" autocomplete="off">
-              <label><span>Player</span><input id="gift-name" maxlength="16" placeholder="Player name" autocomplete="off" /></label>
-              <label><span>🪙 Coins</span><input id="gift-coins" type="number" min="0" max="1000000" inputmode="numeric" placeholder="0" /></label>
-              <label><span>⭐ XP</span><input id="gift-xp" type="number" min="0" max="100000" inputmode="numeric" placeholder="0" /></label>
-              <label><span>Message</span><input id="gift-note" maxlength="80" placeholder="Optional" /></label>
-              <button class="btn btn-primary" type="submit">🎁 Send gift</button>
+            <form class="ad-box ad-form" id="admin-gift-form" autocomplete="off">
+              <div class="ad-box-head"><span class="ad-box-icon ad-ic-gift">🎁</span><span><b>Send a gift</b><small>Arrives the next time they open the game, logged in.</small></span></div>
+              <label class="ad-field"><span>Player</span><input id="gift-name" maxlength="16" placeholder="Player name" autocomplete="off" list="ad-names" /></label>
+              <label class="ad-field"><span>🪙 Coins</span><input id="gift-coins" type="number" min="0" max="1000000" inputmode="numeric" placeholder="0" /></label>
+              <div class="ad-quick" data-quick="gift-coins"><button type="button" data-q="100">+100</button><button type="button" data-q="1000">+1K</button><button type="button" data-q="10000">+10K</button><button type="button" data-q="100000">+100K</button><button type="button" data-q="0" class="clear">✕</button></div>
+              <label class="ad-field"><span>⭐ XP</span><input id="gift-xp" type="number" min="0" max="100000" inputmode="numeric" placeholder="0" /></label>
+              <div class="ad-quick" data-quick="gift-xp"><button type="button" data-q="10">+10</button><button type="button" data-q="50">+50</button><button type="button" data-q="200">+200</button><button type="button" data-q="1000">+1K</button><button type="button" data-q="0" class="clear">✕</button></div>
+              <label class="ad-field"><span>💬 Message</span><input id="gift-note" maxlength="80" placeholder="Optional" /></label>
+              <div class="ad-preview" id="gift-preview"></div>
+              <button class="btn btn-primary ad-wide" type="submit">🎁 Send gift</button>
             </form>
-            <h3>🏆 Set a leaderboard score</h3>
-            <p class="card-note">Replaces that player's day on the public leaderboard (up to 999 customers). Normal players can serve at most 150 in a day.</p>
-            <form class="admin-form" id="admin-score-form" autocomplete="off">
-              <label><span>Player</span><input id="score-name" maxlength="16" placeholder="Player name" autocomplete="off" /></label>
-              <label><span>👥 Customers</span><input id="score-served" type="number" min="1" max="999" inputmode="numeric" placeholder="0" /></label>
-              <label><span>🪙 Coins</span><input id="score-coins" type="number" min="0" max="9999999" inputmode="numeric" placeholder="0" /></label>
-              <div class="btn-row">
+
+            <form class="ad-box ad-form" id="admin-score-form" autocomplete="off">
+              <div class="ad-box-head"><span class="ad-box-icon ad-ic-crown">👑</span><span><b>Leaderboard score</b><small>Normal players can serve at most 150 in a day. Up to 999 here.</small></span></div>
+              <div class="ad-preview" id="score-top"></div>
+              <label class="ad-field"><span>Player</span><input id="score-name" maxlength="16" placeholder="Player name" autocomplete="off" list="ad-names" /></label>
+              <label class="ad-field"><span>👥 Customers</span><input id="score-served" type="number" min="1" max="999" inputmode="numeric" placeholder="0" /></label>
+              <label class="ad-field"><span>🪙 Coins</span><input id="score-coins" type="number" min="0" max="9999999" inputmode="numeric" placeholder="0" /></label>
+              <div class="ad-two">
                 <button class="btn btn-teal" type="button" id="btn-score-top">👑 Make #1</button>
                 <button class="btn btn-primary" type="submit">✔ Set score</button>
               </div>
             </form>
+            <datalist id="ad-names"></datalist>
           </div>
 
+          <!-- Test -->
           <div class="admin-pane hidden" data-apane="me">
-            <p class="card-note">Free things for your own warung on this device, for testing. <b id="self-now"></b></p>
-            <h3>🪙 Free coins</h3>
-            <div class="btn-row admin-self">
-              <button class="btn btn-primary" data-self="coins" data-n="1000">+1,000 🪙</button>
-              <button class="btn btn-primary" data-self="coins" data-n="10000">+10,000 🪙</button>
-              <button class="btn btn-primary" data-self="coins" data-n="100000">+100,000 🪙</button>
+            <div class="ad-me-bar" id="self-now"></div>
+            <h3 class="ad-h">🪙 Free coins</h3>
+            <div class="ad-tiles">
+              <button class="ad-tile coin" data-self="coins" data-n="1000"><span>🪙</span><b>+1,000</b></button>
+              <button class="ad-tile coin" data-self="coins" data-n="10000"><span>💰</span><b>+10,000</b></button>
+              <button class="ad-tile coin" data-self="coins" data-n="100000"><span>🏦</span><b>+100,000</b></button>
             </div>
-            <h3>⭐ Level</h3>
-            <div class="admin-ban-row">
-              <input id="self-level" type="number" min="1" max="30" inputmode="numeric" />
+            <h3 class="ad-h">⭐ Level</h3>
+            <div class="ad-box ad-level">
+              <b class="ad-level-num" id="self-level-num">1</b>
+              <input id="self-level" type="range" min="1" max="30" step="1" />
               <button class="btn btn-teal" data-self="level">Set level</button>
             </div>
-            <h3>🧰 Free unlocks</h3>
-            <div class="btn-row admin-self">
-              <button class="btn btn-teal" data-self="unlock">🔓 Unlock all food &amp; goods for my level</button>
-              <button class="btn btn-teal" data-self="upgrades">⬆️ Max shop upgrades</button>
-              <button class="btn btn-teal" data-self="shelf">📦 Fill the shelf</button>
-              <button class="btn btn-teal" data-self="clean">✨ Clean the warung</button>
+            <h3 class="ad-h">🧰 Free unlocks</h3>
+            <div class="ad-tiles">
+              <button class="ad-tile" data-self="unlock"><span>🔓</span><b>Unlock food &amp; goods</b></button>
+              <button class="ad-tile" data-self="upgrades"><span>⬆️</span><b>Max upgrades</b></button>
+              <button class="ad-tile" data-self="shelf"><span>📦</span><b>Fill the shelf</b></button>
+              <button class="ad-tile" data-self="clean"><span>✨</span><b>Clean the warung</b></button>
             </div>
-            <h3>🧪 Test mode</h3>
-            <label class="admin-toggle"><input type="checkbox" id="self-test" /> <span>My days don't go on the public leaderboard</span></label>
+            <h3 class="ad-h">🧪 Test mode</h3>
+            <label class="ad-switch">
+              <input type="checkbox" id="self-test" />
+              <span class="ad-switch-ui" aria-hidden="true"></span>
+              <span class="ad-switch-text"><b>My days don't go on the public leaderboard</b><small>Use it while testing with free things.</small></span>
+            </label>
           </div>
-        </div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
         </div>
       </div>
     </section>

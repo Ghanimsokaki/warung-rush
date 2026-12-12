@@ -29,6 +29,8 @@
     { id: 'win',        icon: '🏁', type: 'day', stat: 'win',       min: 2,  goal: () => 1, end: true,                    text: () => 'Finish 1st in the race' },
     { id: 'flawless',   icon: '😇', type: 'day', stat: 'flawless',  min: 4,  goal: () => 1, end: true,                    text: () => 'Serve 10+ with nobody walking out' },
     { id: 'stars3',     icon: '⭐', type: 'day', stat: 'stars3',    min: 2,  goal: () => 1, end: true,                    text: () => 'Get ⭐⭐⭐ in one day' },
+    { id: 'mergeSum',   icon: '🍽️', type: 'sum', stat: 'merged',    min: 4,  goal: (L) => 4 + Math.round(L / 2),          text: (g) => `Make ${g} merged dishes` },
+    { id: 'specialSum', icon: '🎭', type: 'sum', stat: 'special',   min: 2,  goal: (L) => 3 + Math.floor(L / 6),          text: (g) => `Serve ${g} special customers` },
     { id: 'borong',     icon: '🛍️', type: 'day', stat: 'borong',    min: 23, goal: () => 1,                               text: () => "Finish Tante Borong's whole order" },
   ];
   WR.MISSION_SLOTS = 3;

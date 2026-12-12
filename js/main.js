@@ -515,6 +515,8 @@
         : `🛍️ Tante Borong left without her shopping 💅`);
     }
     if (made.length) notes.push(`🏭 Made overnight: ${made.join(' ')}`);
+    const rs = r.stats || {};
+    if (rs.special || rs.merged) notes.push([rs.special ? `🎭 <b>${rs.special}</b> special customer${rs.special > 1 ? 's' : ''} served` : '', rs.merged ? `🍽️ <b>${rs.merged}</b> merged dish${rs.merged > 1 ? 'es' : ''} made` : ''].filter(Boolean).join(' · '));
     if (r.clean < 100) notes.push(`🧹 Your warung is ${r.clean}% clean — tidy up in <b>Clean up</b> or close for a deep clean`);
     const soldOut = WR.SHELF.filter((it) => profile.upgrades.owned[it.id] && !(profile.shelf[it.id] > 0));
     if (soldOut.length) notes.push(`🗄️ Sold out: ${soldOut.map((it) => it.emoji).join(' ')} — restock at the Shelf`);

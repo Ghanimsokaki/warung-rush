@@ -84,3 +84,38 @@ test('daily streak counts consecutive days and resets after a gap', () => {
   assert.equal(g.idx, 6);
   assert.ok(g.xp > 0);
 });
+
+test('merge recipes use real ingredients that unlock no later than the recipe', () => {
+  const all = [...WR.PRODUCTS, ...WR.SHELF];
+  const ids = new Set();
+  for (const m of WR.MERGES) {
+    assert.ok(!ids.has(m.id), `duplicate ${m.id}`);
+    ids.add(m.id);
+    assert.ok(!all.some((p) => p.id === m.id), `${m.id} clashes with a product id`);
+    const a = all.find((p) => p.id === m.a);
+    const b = all.find((p) => p.id === m.b);
+    assert.ok(a && b, `${m.id} ingredients exist`);
+    assert.ok(a.level <= m.level && b.level <= m.level, `${m.id} ingredients unlock first`);
+    assert.ok(WR.LEVEL_UNLOCKS[m.level].some((u) => u.kind === 'merge'), `${m.id} listed in unlocks`);
+  }
+  assert.ok(WR.MERGE_KEYS.length >= WR.MERGES.length);
+  const taken = [...WR.COOK_KEYS, ...WR.SERVE_KEYS, ...WR.SHELF_KEYS, 'c', 'm', 'p', ' '];
+  for (const k of WR.MERGE_KEYS) assert.ok(!taken.includes(k), `merge key ${k} is free`);
+});
+
+test('special customers are well formed and fit in a normal day', () => {
+  const total = WR.SPECIALS.reduce((n, s) => n + s.chance, 0);
+  assert.ok(total > 0.1 && total < 0.3, `total chance ${total}`);
+  for (const s of WR.SPECIALS) {
+    assert.ok(s.face && s.badge && s.name && s.tag, s.id);
+    assert.ok(!s.order || ['small', 'bulk', 'many', 'best'].includes(s.order), s.id);
+  }
+  assert.ok(WR.FACES.length >= 40);
+});
+
+test('merge and special missions only appear once they make sense', () => {
+  const ids = (L) => WR.MISSIONS.filter((t) => L >= t.min).map((t) => t.id);
+  assert.ok(!ids(1).includes('mergeSum'));
+  assert.ok(ids(4).includes('mergeSum'));
+  assert.ok(ids(2).includes('specialSum'));
+});

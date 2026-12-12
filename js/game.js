@@ -77,12 +77,28 @@
       view: {},
     }));
     const seats = 3 + (g.seats || 0);
+    // Meja Racik: a merged dish needs one of each ingredient, both already in the warung.
+    const have = Object.fromEntries([...stations, ...shelf].map((s) => [s.p.id, s]));
+    const merges = WR.MERGES.filter((m) => (profile.level || 1) >= m.level && have[m.a] && have[m.b]).map((m, i) => ({
+      p: m,
+      merge: true,
+      idx: i,
+      a: have[m.a],
+      b: have[m.b],
+      ready: 0,
+      cap: WR.MERGE_CAP,
+      price: Math.round((have[m.a].price + have[m.b].price) * WR.MERGE_BONUS),
+      el: null,
+      view: {},
+    }));
     return {
       closed: false,
       level: profile.level || 1,
       deepClean: 0,
       borongAt: borongTimes(profile.level || 1),
-      stats: { shelfSold: 0, perfect: 0, cleaned: 0, cooked: 0, crates: 0 },
+      stats: { shelfSold: 0, perfect: 0, cleaned: 0, cooked: 0, crates: 0, merged: 0, special: 0 },
+      specials: {},
+      quietT: 0,
       starT: WR.starTargets(profile.level || 1),
       stars: 0,
       tutorial: null,
@@ -111,7 +127,8 @@
       combo: 0,
       bestCombo: 0,
       stations,
-      byId: Object.fromEntries([...stations, ...shelf].map((s) => [s.p.id, s])),
+      merges,
+      byId: Object.fromEntries([...stations, ...shelf, ...merges].map((s) => [s.p.id, s])),
       seats: Array.from({ length: seats }, () => ({ customer: null, freeAt: 0, el: null })),
       spawnT: 0.6,
       helperLvl: g.helper || 0,
@@ -195,6 +212,71 @@
       };
       wrap.appendChild(el);
     });
+  }
+
+  function renderMerges() {
+    const wrap = $('#merges');
+    wrap.innerHTML = '';
+    wrap.classList.toggle('hidden', !S.merges.length);
+    $('#floor').classList.toggle('has-merge', !!S.merges.length);
+    if (!S.merges.length) return;
+    wrap.innerHTML = '<div class="merge-title">🍽️ Meja Racik <small>tap to combine</small></div>';
+    S.merges.forEach((m, i) => {
+      const el = document.createElement('div');
+      el.className = 'merge-item';
+      el.dataset.pid = m.p.id;
+      el.innerHTML = `
+        <button class="merge-btn" aria-label="Make ${m.p.name}">
+          <span class="recipe"><i data-in="a">${m.a.p.emoji}</i>+<i data-in="b">${m.b.p.emoji}</i></span>
+          <span class="st-emoji">${m.p.emoji}</span>
+          <span class="mg-name">${m.p.name}</span>
+          <span class="mg-price">🪙${m.price}</span>
+          <kbd class="k">${WR.MERGE_KEYS[i] === ',' ? ',' : WR.MERGE_KEYS[i] === '.' ? '.' : WR.MERGE_KEYS[i].toUpperCase()}</kbd>
+        </button>
+        <button class="serve-btn" aria-label="Serve ${m.p.name}">
+          <span class="tray"></span>
+          <span class="want"></span>
+        </button>`;
+      el.querySelector('.merge-btn').addEventListener('pointerdown', (e) => { e.preventDefault(); mergeAct(m, true); });
+      el.querySelector('.serve-btn').addEventListener('pointerdown', (e) => { e.preventDefault(); serveFromStation(m); });
+      m.el = el;
+      m.ui = {
+        tray: el.querySelector('.tray'),
+        want: el.querySelector('.want'),
+        serve: el.querySelector('.serve-btn'),
+        ina: el.querySelector('[data-in="a"]'),
+        inb: el.querySelector('[data-in="b"]'),
+      };
+      wrap.appendChild(el);
+    });
+  }
+
+  const canMerge = (m) => m.ready < m.cap && m.a.ready > 0 && m.b.ready > 0;
+
+  /** Combine one of each ingredient into the merged dish. */
+  function mergeAct(m, loud) {
+    if (!S || S.phase !== 'playing' || S.paused) return false;
+    if (m.ready >= m.cap) { if (loud) { bump(m.el, 'Plate full!'); WR.audio.sfx.full(); } return false; }
+    if (m.a.ready <= 0 || m.b.ready <= 0) {
+      if (loud) {
+        const miss = [m.a, m.b].filter((x) => x.ready <= 0).map((x) => x.p.emoji).join(' + ');
+        bump(m.el, `Need ${miss}`);
+        WR.audio.sfx.nope();
+      }
+      return false;
+    }
+    m.a.ready--;
+    m.b.ready--;
+    m.ready++;
+    S.stats.merged++;
+    emitStats();
+    WR.audio.sfx.merge();
+    chefGo(m.el, 'cook');
+    floatText(m.el, `${m.p.emoji} +1`, 'info', loud ? m.p.name : '');
+    m.el.classList.remove('done-pop');
+    void m.el.offsetWidth;
+    m.el.classList.add('done-pop');
+    return true;
   }
 
   const wallet = () => S.bank + S.coins - S.spent;
@@ -583,6 +665,8 @@
     const pool = [
       ...cooked.flatMap((p, i) => Array(2 + Math.floor(i / 2) * 2).fill(p)),
       ...goods.flatMap((p) => Array(Math.max(1, Math.round(cooked.length * 1.2 / Math.max(1, goods.length)))).fill(p)),
+      // Merged dishes after the first few seconds; the newest recipe is asked for a bit more.
+      ...(S.elapsed > 6 ? S.merges.flatMap((m, i) => Array(2 + (i === S.merges.length - 1 ? 1 : 0)).fill(m.p)) : []),
     ];
     const chosen = [];
     while (chosen.length < lines) {
@@ -590,6 +674,7 @@
       if (!chosen.includes(p)) chosen.push(p);
     }
     return chosen.map((p) => {
+      if (S.byId[p.id].merge) return { pid: p.id, qty: Math.random() < 0.15 ? 2 : 1, got: 0 };
       if (S.byId[p.id].shelf) return { pid: p.id, qty: Math.random() < 0.3 ? 2 : 1, got: 0 };
       const qty = p.batch > 1 ? 1 + Math.floor(Math.random() * 3) : Math.random() < 0.2 + progress * 0.2 ? 2 : 1;
       return { pid: p.id, qty, got: 0 };
@@ -607,19 +692,58 @@
     });
   }
 
+  /** Orders for the special customers (see WR.SPECIALS). */
+  function specialOrder(sp) {
+    const all = [...S.stations, ...S.shelf, ...S.merges];
+    if (sp.order === 'small') {
+      const cheap = all.filter((s) => !s.merge && s.price <= 6);
+      const st = pick(cheap.length ? cheap : all);
+      return [{ pid: st.p.id, qty: 1, got: 0 }];
+    }
+    if (sp.order === 'bulk') {
+      const st = pick(S.stations.slice(-3));
+      return [{ pid: st.p.id, qty: st.p.batch > 1 ? 4 + Math.floor(Math.random() * 3) : 3 + Math.floor(Math.random() * 2), got: 0 }];
+    }
+    if (sp.order === 'many') {
+      const list = all.slice();
+      for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+      return list.slice(0, Math.min(3, list.length)).map((st) => ({ pid: st.p.id, qty: Math.random() < 0.35 ? 2 : 1, got: 0 }));
+    }
+    if (sp.order === 'best') {
+      const best = all.reduce((a, b) => (b.price > a.price ? b : a));
+      return [{ pid: best.p.id, qty: 1, got: 0 }];
+    }
+    return orderFor();
+  }
+
+  function rollSpecial() {
+    if (S.elapsed < 5) return null;
+    let r = Math.random();
+    for (const sp of WR.SPECIALS) {
+      if (S.level < sp.level) continue;
+      if (S.specials[sp.id] && S.specials[sp.id].here) continue; // one of each at a time
+      if (sp.id === 'kuli' && !S.stations.length) continue;
+      r -= sp.chance;
+      if (r < 0) return sp;
+    }
+    return null;
+  }
+
   function spawnCustomer(force, special, fixedOrder) {
     const freeSeats = S.seats.filter((s) => !s.customer && (force || S.elapsed >= s.freeAt));
     if (!freeSeats.length) return false;
     const borong = special === 'borong';
+    const sp = !borong && !fixedOrder && !S.tutorial ? (special && special.id ? special : special === 'friend' ? null : rollSpecial()) : null;
+    const friend = special === 'friend';
     // She likes a seat in the middle where everyone can see her shopping.
     const seat = borong ? freeSeats.sort((a, b) => Math.abs(S.seats.indexOf(a) - (S.seats.length - 1) / 2) - Math.abs(S.seats.indexOf(b) - (S.seats.length - 1) / 2))[0] : pick(freeSeats);
-    const order = fixedOrder || (borong ? borongOrder() : orderFor());
+    const order = fixedOrder || (borong ? borongOrder() : sp ? specialOrder(sp) : orderFor());
     const items = order.reduce((n, l) => n + l.qty, 0);
-    const vip = !borong && !fixedOrder && S.elapsed > 8 && Math.random() < 0.07;
+    const vip = !borong && !sp && !fixedOrder && S.elapsed > 8 && Math.random() < 0.07;
     const base = borong ? 26 + items * 2.4 : 14 + items * 3.2;
-    const patience = fixedOrder ? 999 : base * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1) * (0.6 + 0.4 * cleanFrac());
-    const [face, kind] = borong ? [WR.BORONG.face, 'f'] : pick(WR.FACES);
-    const name = borong ? WR.BORONG.name : pick(WR.CUSTOMER_NAMES[kind]);
+    const patience = fixedOrder ? 999 : base * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1) * (0.6 + 0.4 * cleanFrac()) * ((sp && sp.patience) || 1);
+    const [face, kind] = borong ? [WR.BORONG.face, 'f'] : sp ? [sp.face, 'n'] : pick(WR.FACES);
+    const name = borong ? WR.BORONG.name : sp ? sp.name : (friend ? 'Teman ' : '') + pick(WR.CUSTOMER_NAMES[kind]);
     const c = {
       id: ++uid,
       face,
@@ -628,6 +752,8 @@
       items,
       borong,
       vip,
+      sp,
+      friend,
       patience,
       max: patience,
       seat,
@@ -635,13 +761,14 @@
     };
     seat.customer = c;
     const el = document.createElement('div');
-    el.className = 'customer' + (vip ? ' vip' : '') + (borong ? ' borong' : '');
+    el.className = 'customer' + (vip ? ' vip' : '') + (borong ? ' borong' : '') + (sp ? ' special sp-' + sp.id : '') + (friend ? ' friend' : '');
     el.innerHTML = `
       <div class="bubble">${order
         .map((l) => `<div class="oi" data-pid="${l.pid}"><span class="oi-e">${S.byId[l.pid].p.emoji}</span><span class="oi-q"></span></div>`)
         .join('')}</div>
-      <div class="face"><span class="face-e">${c.face}</span><span class="mood">🙂</span>${vip ? '<span class="crown">👑</span>' : ''}${borong ? '<span class="bags">🛍️</span><span class="bags r">🛍️</span>' : ''}</div>
+      <div class="face"><span class="face-e">${c.face}</span><span class="mood">🙂</span>${vip ? '<span class="crown">👑</span>' : ''}${borong ? '<span class="bags">🛍️</span><span class="bags r">🛍️</span>' : ''}${sp ? `<span class="sp-badge">${sp.badge}</span>` : ''}${friend ? '<span class="sp-badge">💬</span>' : ''}</div>
       <div class="cname">${c.name}${borong ? ' <b class="left"></b>' : ''}</div>
+      ${sp ? `<div class="ctag">${sp.tag}</div>` : ''}
       <div class="patience"><i></i></div>`;
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); serveCustomer(c, true); });
     c.el = el;
@@ -649,6 +776,11 @@
     seat.el.appendChild(el);
     updateOrderView(c);
     if (vip) WR.audio.sfx.vip();
+    if (sp) {
+      S.specials[sp.id] = { here: true };
+      WR.audio.sfx.special();
+      setTimeout(() => { if (!c.done) floatText(c.el, `${sp.badge} ${sp.tag}`, 'info'); }, 250);
+    }
     if (borong) {
       S.borong.came++;
       const b = $('#event-banner');
@@ -699,6 +831,16 @@
       const n = Math.min(need(line), st.ready);
       if (n > 0) { give(c, st, n); gave = true; if (c.done) break; }
     }
+    // Then plate merged dishes they still need, if the ingredients are there.
+    if (!c.done) {
+      for (const line of c.order) {
+        const st = S.byId[line.pid];
+        if (!st.merge) continue;
+        while (need(line) > st.ready && canMerge(st)) mergeAct(st, false);
+        const n = Math.min(need(line), st.ready);
+        if (n > 0) { give(c, st, n); gave = true; if (c.done) break; }
+      }
+    }
     if (!gave && fromClick) {
       c.el.classList.remove('nudge');
       void c.el.offsetWidth;
@@ -711,14 +853,16 @@
   /** Give this station's food to the most impatient customers who want it. */
   function serveFromStation(st) {
     if (!S || S.phase !== 'playing' || S.paused) return;
-    if (st.ready <= 0) { bump(st.el, st.shelf ? 'Sold out — order cargo!' : 'Nothing ready'); return; }
+    if (st.merge && st.ready <= 0 && demandFor(st) > 0) mergeAct(st, true);
+    if (st.ready <= 0) { if (!(st.merge && demandFor(st) > 0)) bump(st.el, st.shelf ? 'Sold out — order cargo!' : st.merge ? 'Tap the dish to combine' : 'Nothing ready'); return; }
     const wanting = waitingCustomers()
       .filter((c) => !c.done && c.order.some((l) => l.pid === st.p.id && need(l) > 0))
       .sort((a, b) => a.patience / a.max - b.patience / b.max);
     if (!wanting.length) { bump(st.el, 'Nobody wants this'); return; }
     for (const c of wanting) {
-      if (st.ready <= 0) break;
       const line = c.order.find((l) => l.pid === st.p.id);
+      if (st.merge) while (st.ready < need(line) && canMerge(st)) mergeAct(st, false);
+      if (st.ready <= 0) break;
       give(c, st, Math.min(need(line), st.ready));
     }
   }
@@ -738,8 +882,9 @@
     S.combo++;
     S.bestCombo = Math.max(S.bestCombo, S.combo);
     const comboMult = 1 + Math.min(S.combo, 25) * 0.04;
-    const total = Math.max(1, Math.round((base + tip) * comboMult * (c.vip ? 2.5 : 1) * (S.rush ? 1.5 : 1) * S.payMult * (S.bloggerLeft > 0 ? 3 : 1) * (eventOn('happy') ? 2 : 1) * (c.borong ? WR.BORONG.pay : 1)));
+    const total = Math.max(1, Math.round((base + tip) * comboMult * (c.vip ? 2.5 : 1) * (S.rush ? 1.5 : 1) * S.payMult * (S.bloggerLeft > 0 ? 3 : 1) * (eventOn('happy') ? 2 : 1) * (c.borong ? WR.BORONG.pay : 1) * ((c.sp && c.sp.pay) || 1)));
     if (S.bloggerLeft > 0) S.bloggerLeft--;
+    if (c.sp) specialPaid(c, frac);
     S.coins += total;
     S.served++;
     if (c.vip) S.vipServed++;
@@ -760,9 +905,43 @@
     leave(c, 'happy');
   }
 
+  /** What a special customer does once you finish their order. */
+  function specialPaid(c, frac) {
+    const sp = c.sp;
+    S.stats.special++;
+    if (sp.effect === 'friends') {
+      floatText(c.el, '🗣️ "Ibu-ibu, ke sini!"', 'info', 'Bu RT tells her friends');
+      [700, 1500].forEach((ms) => setTimeout(() => { if (S && S.phase === 'playing' && !S.closed) spawnCustomer(true, 'friend'); }, ms));
+    }
+    if (sp.effect === 'viral') {
+      if (frac > 0.6) {
+        S.bloggerLeft = Math.max(S.bloggerLeft, 3);
+        announce('🤳 VIRAL!', 'Sasa posted your warung — the next 3 customers pay x3!');
+        WR.audio.sfx.event();
+      } else {
+        floatText(c.el, '🤳 "Lumayan…"', 'info', 'A so-so post');
+      }
+    }
+    if (sp.id === 'critic' && frac > 0.6) floatText(c.el, '⭐⭐⭐⭐⭐', 'coin', '"Luar biasa!"');
+  }
+
+  function announce(title, sub) {
+    const b = $('#event-banner');
+    b.innerHTML = `${title}<small>${sub}</small>`;
+    b.classList.remove('show');
+    void b.offsetWidth;
+    b.classList.add('show');
+  }
+
   function customerAngry(c) {
     c.done = true;
     S.lost++;
+    if (c.sp && c.sp.effect === 'viral') {
+      // A bad review keeps people away for a little while.
+      S.quietT = 7;
+      S.spawnT = Math.max(S.spawnT, 3);
+      floatText(c.el, '📉 Bad review!', 'bad', 'Fewer customers for a moment');
+    }
     if (c.borong) { S.borong.lost++; floatText(c.el, 'Tante Borong is upset!', 'bad', 'Hmph! 💅'); }
     if (S.combo >= 3) floatText(c.el, 'Combo lost!', 'bad');
     S.combo = 0;
@@ -777,6 +956,7 @@
   }
 
   function leave(c, how) {
+    if (c.sp && S.specials[c.sp.id]) S.specials[c.sp.id].here = false;
     const seat = c.seat;
     seat.customer = null;
     seat.freeAt = S.elapsed + (how === 'happy' ? 0.5 : 0.9);
@@ -831,6 +1011,11 @@
     for (const c of waitingCustomers()) {
       if (c.done) continue;
       for (const l of c.order) if (l.pid === st.p.id) n += need(l);
+    }
+    if (!st.merge) {
+      for (const m of S.merges) {
+        if (m.a === st || m.b === st) n += Math.max(0, demandFor(m) - m.ready);
+      }
     }
     return n;
   }
@@ -897,13 +1082,14 @@
     if (S.deepClean) updateDeepClean(dt);
 
     S.spawnT -= dt;
+    if (S.quietT > 0) S.quietT -= dt;
     if (S.closed) {
       S.spawnT = Math.max(S.spawnT, 0.6);
     } else if (S.spawnT <= 0) {
       if (spawnCustomer()) {
         const progress = S.elapsed / WR.CONFIG.roundSeconds;
         const base = 2.9 - 1.2 * progress; // 2.9s -> 1.7s over the round
-        S.spawnT = base * S.spawnMult * (S.rush ? 0.6 : 1) * rand(0.75, 1.25) * (eventOn('festival') ? 0.5 : eventOn('rain') ? 1.6 : 1);
+        S.spawnT = base * S.spawnMult * (S.rush ? 0.6 : 1) * rand(0.75, 1.25) * (eventOn('festival') ? 0.5 : eventOn('rain') ? 1.6 : 1) * (S.quietT > 0 ? 2 : 1);
       } else {
         S.spawnT = 0.15; // no seat free yet, try again shortly
       }
@@ -991,6 +1177,23 @@
       if (sv.restock !== restock) { sv.restock = restock; sh.el.classList.toggle('needed', restock); }
     }
 
+    for (const m of S.merges) {
+      const mv = m.view;
+      const want = demandFor(m);
+      setText(m.ui.tray, mv, 'tray', m.ready > 0 ? `${m.p.emoji}×${m.ready}` : 'empty');
+      setText(m.ui.want, mv, 'want', want > 0 ? `${want} wanted` : '');
+      const can = canMerge(m);
+      if (mv.can !== can) { mv.can = can; m.el.classList.toggle('can', can); }
+      const ha = m.a.ready > 0;
+      const hb = m.b.ready > 0;
+      if (mv.ha !== ha) { mv.ha = ha; m.ui.ina.classList.toggle('have', ha); }
+      if (mv.hb !== hb) { mv.hb = hb; m.ui.inb.classList.toggle('have', hb); }
+      const canServe = want > 0 && (m.ready > 0 || can);
+      if (mv.canServe !== canServe) { mv.canServe = canServe; m.ui.serve.classList.toggle('glow', canServe); }
+      const needed = want > m.ready;
+      if (mv.needed !== needed) { mv.needed = needed; m.el.classList.toggle('needed', needed); }
+    }
+
     for (const c of waitingCustomers()) {
       if (c.done) continue;
       const frac = clamp(c.patience / c.max, 0, 1);
@@ -1004,7 +1207,8 @@
       }
       // Highlight items that can be handed over right now.
       c.order.forEach((l, i) => {
-        const ok = need(l) > 0 && S.byId[l.pid].ready > 0;
+        const st = S.byId[l.pid];
+        const ok = need(l) > 0 && (st.ready > 0 || (st.merge && canMerge(st)));
         if (c.view['i' + i] !== ok) { c.view['i' + i] = ok; c.ui.items[i].classList.toggle('avail', ok); }
       });
     }
@@ -1399,6 +1603,7 @@
       resetStallUi();
       renderStations();
       renderShelf();
+      renderMerges();
       renderSeats();
       renderRace();
       renderChef();
@@ -1420,6 +1625,7 @@
       resetStallUi();
       renderStations();
       renderShelf();
+      renderMerges();
       renderSeats();
       renderRace();
       renderChef();
@@ -1438,6 +1644,7 @@
       document.body.classList.add('cleaning');
       renderStations();
       renderShelf();
+      renderMerges();
       renderSeats();
       renderRace();
       renderChef();
@@ -1504,11 +1711,18 @@
       if (ci >= 0 && S.stations[ci]) { cook(S.stations[ci]); return true; }
       const si = WR.SERVE_KEYS.indexOf(k);
       if (si >= 0 && S.stations[si]) { serveFromStation(S.stations[si]); return true; }
+      const mi = WR.MERGE_KEYS.indexOf(k === '<' ? ',' : k === '>' ? '.' : k);
+      if (mi >= 0 && S.merges[mi]) {
+        const m = S.merges[mi];
+        if (!shift && demandFor(m) > 0 && (m.ready > 0 || canMerge(m))) serveFromStation(m); else mergeAct(m, true);
+        return true;
+      }
       if (k === ' ') { serveMostUrgent(); return true; }
       if (k === 'c') { setClosed(!S.closed); return true; }
       return false;
     },
     // Exposed for the idle "attract" scene and tests.
     _state: () => S,
+    _spawn: (id) => !!S && spawnCustomer(true, id === 'borong' || id === 'friend' ? id : WR.SPECIALS.find((x) => x.id === id)),
   };
 })();

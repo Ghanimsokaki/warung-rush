@@ -94,15 +94,50 @@ WR.FACES = [
   ['🧑🏽', 'n'], ['👩🏻', 'f'], ['👨🏾', 'm'], ['👵🏽', 'f'], ['👴🏻', 'm'], ['🧕🏽', 'f'], ['👷🏽', 'n'], ['👮🏻‍♀️', 'f'],
   ['🧑🏻‍🎓', 'n'], ['🧑🏾‍💼', 'n'], ['👩🏽‍🔧', 'f'], ['🧔🏻', 'm'], ['👱🏼‍♀️', 'f'], ['🧒🏽', 'n'], ['🧑🏽‍🎤', 'n'], ['👩🏻‍⚕️', 'f'],
   ['🧑🏼‍🚀', 'n'], ['👨🏻‍🌾', 'm'], ['👩🏾‍🍳', 'f'], ['🧑🏻‍🎨', 'n'], ['👲🏻', 'm'], ['👳🏾‍♂️', 'm'],
+  ['👩🏽‍🦱', 'f'], ['👨🏽‍🦱', 'm'], ['👩🏻‍🦰', 'f'], ['👨🏾‍🦳', 'm'], ['👩🏼‍🦳', 'f'], ['🧑🏽‍🦲', 'n'], ['👨🏻‍💻', 'm'], ['👩🏽‍💻', 'f'],
+  ['🧑🏾‍🏫', 'n'], ['👨🏽‍🍳', 'm'], ['👩🏻‍🎤', 'f'], ['🧑🏻‍⚕️', 'n'], ['👨🏾‍🔧', 'm'], ['👩🏽‍🌾', 'f'], ['🧑🏽‍🔬', 'n'], ['👸🏻', 'f'],
+  ['🤵🏽', 'm'], ['🧙🏽', 'n'], ['🦸🏻', 'n'], ['🥷🏽', 'n'], ['🧛🏻', 'n'], ['🧑🏻‍🎄', 'n'],
 ];
 WR.CUSTOMER_NAMES = {
-  f: ['Bu Sri', 'Mbak Ayu', 'Tante Lia', 'Neng Sari', 'Bu Dewi', 'Mbak Wulan', 'Ci Mei', 'Teh Euis', 'Mbak Fitri', 'Oma Rose'],
-  m: ['Pak Budi', 'Mas Joko', 'Om Hendra', 'Bang Ucok', 'Pak RT', 'Mas Agus', 'Kang Asep', 'Koh Ahong', 'Bli Made', 'Uda Rizal', 'Opa Tjahjo', 'Pak Darto'],
-  n: ['Kak Rina', 'Dik Tono', 'Kak Bayu', 'Kak Nadia', 'Dik Putri', 'Kak Fajar', 'Kak Indah', 'Dik Raka'],
+  f: ['Bu Sri', 'Mbak Ayu', 'Tante Lia', 'Neng Sari', 'Bu Dewi', 'Mbak Wulan', 'Ci Mei', 'Teh Euis', 'Mbak Fitri', 'Oma Rose',
+      'Bu Ratna', 'Mbak Dian', 'Neng Lilis', 'Kak Mega', 'Mbok Yem', 'Ci Lan', 'Teh Nining', 'Bu Hajah Aminah', 'Mbak Tari', 'Uni Rahmi'],
+  m: ['Pak Budi', 'Mas Joko', 'Om Hendra', 'Bang Ucok', 'Pak RT', 'Mas Agus', 'Kang Asep', 'Koh Ahong', 'Bli Made', 'Uda Rizal', 'Opa Tjahjo', 'Pak Darto',
+      'Mas Bagus', 'Bang Jali', 'Pak Haji Somad', 'Kang Ujang', 'Koh Liong', 'Bli Ketut', 'Cak Kartolo', 'Mas Dimas', 'Pak Lurah', 'Abang Ronald'],
+  n: ['Kak Rina', 'Dik Tono', 'Kak Bayu', 'Kak Nadia', 'Dik Putri', 'Kak Fajar', 'Kak Indah', 'Dik Raka',
+      'Kak Sinta', 'Dik Bima', 'Kak Yoga', 'Kak Laras', 'Dik Ayu', 'Kak Galih', 'Kak Tiara', 'Dik Kevin'],
 };
 
 WR.FUN_NAMES = ['Juragan', 'Bos', 'Chef', 'Mas', 'Mbak', 'Kak', 'Koki', 'Sultan'];
 WR.FUN_SUFFIX = ['Gorengan', 'Kopi', 'Sambal', 'Martabak', 'Sate', 'Kerupuk', 'Bakso', 'Tempe'];
+
+// ---------------------------------------------------------------- special customers
+// Characters with a trait. One may show up instead of a normal customer once you reach their level.
+// order: how they order. patience/pay: multipliers. effect: what happens when they pay or walk out.
+WR.SPECIALS = [
+  { id: 'opa',    face: '👴🏽', badge: '🦯', name: 'Opa Sabar',        tag: 'Very patient',      level: 1,  chance: 0.03, patience: 1.9 },
+  { id: 'kids',   face: '🧒🏻', badge: '🎒', name: 'Anak Sekolah',     tag: 'In a hurry!',       level: 2,  chance: 0.04, patience: 0.6, pay: 1.4, order: 'small' },
+  { id: 'kuli',   face: '👷🏽‍♂️', badge: '💪', name: 'Pak Kuli',         tag: 'Super hungry',      level: 3,  chance: 0.04, patience: 1.25, pay: 1.2, order: 'bulk' },
+  { id: 'ojol',   face: '🧑🏽', badge: '🛵', name: 'Mas Ojol',          tag: 'Delivery order',    level: 5,  chance: 0.04, patience: 1.1, pay: 1.5, order: 'many' },
+  { id: 'gossip', face: '🧕🏻', badge: '🗣️', name: 'Bu RT',             tag: 'Brings friends',    level: 7,  chance: 0.03, effect: 'friends' },
+  { id: 'seleb',  face: '💁🏻‍♀️', badge: '🤳', name: 'Selebgram Sasa',    tag: 'Posts a review',    level: 9,  chance: 0.03, patience: 0.85, effect: 'viral' },
+  { id: 'critic', face: '🧐', badge: '📝', name: 'Kritikus Kuliner', tag: 'Wants your best',   level: 14, chance: 0.03, patience: 0.8, pay: 3, order: 'best' },
+];
+
+// ---------------------------------------------------------------- food merge
+// Meja Racik: combine two ready foods into a special dish that pays more.
+// Unlocks at its level once you own both ingredients. Price = ingredients x MERGE_BONUS.
+WR.MERGE_BONUS = 1.6;
+WR.MERGE_CAP = 3;
+WR.MERGE_KEYS = ['z', 'x', 'v', 'b', 'n', ',', '.'];
+WR.MERGES = [
+  { id: 'paket',   name: 'Paket Hemat',      emoji: '🍱', a: 'esteh',    b: 'gorengan', level: 4 },
+  { id: 'pisgor',  name: 'Pisang Goreng',    emoji: '🧆', a: 'pisang',   b: 'gorengan', level: 6 },
+  { id: 'miekrup', name: 'Mie Kerupuk',      emoji: '🍝', a: 'mie',      b: 'kerupuk',  level: 8 },
+  { id: 'rotkop',  name: 'Roti Kopi',        emoji: '🥪', a: 'kopi',     b: 'roti',     level: 11 },
+  { id: 'kenyang', name: 'Paket Kenyang',    emoji: '🍲', a: 'nasgor',   b: 'esteh',    level: 13 },
+  { id: 'nasate',  name: 'Nasi Goreng Sate', emoji: '🥘', a: 'nasgor',   b: 'sate',     level: 18 },
+  { id: 'marges',  name: 'Martabak Es Krim', emoji: '🍨', a: 'martabak', b: 'eskrim',   level: 24 },
+];
 
 // ---------------------------------------------------------------- events
 // Random things that happen during a day. Each unlocks at a player level.
@@ -183,6 +218,9 @@ WR.LEVEL_UNLOCKS = (function () {
   add(WR.BORONG.level, '🛍️', 'Special customer: Tante Borong buys a huge order (pays x4)', 'special');
   add(WR.BORONG.twiceLevel, '🛍️', 'Tante Borong can visit twice a day', 'special');
   add(WR.FACTORY_LEVEL, '⚙️', 'Factory production lines (free stock every night)', 'factory');
+  const em = (id) => ([...WR.PRODUCTS, ...WR.SHELF].find((p) => p.id === id) || {}).emoji;
+  WR.MERGES.forEach((m) => add(m.level, m.emoji, `Food merge: ${m.name} (${em(m.a)}+${em(m.b)})`, 'merge'));
+  WR.SPECIALS.forEach((c) => c.level > 1 && add(c.level, c.face, `New customer: ${c.name} (${c.tag.toLowerCase().replace('!', '')})`, 'customer'));
   for (let L = 2; L <= WR.MAX_LEVEL; L++) if (!map[L]) add(L, '🌟', `Reputation: +${WR.REPUTATION_STEP * 100}% coins`, 'rep');
   return map;
 })();

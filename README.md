@@ -46,6 +46,8 @@ on-device board).
 | 🎲 **Events** | Rain, a food blogger, festival night, a thieving cat, a power cut, a tour bus, happy hour. They unlock as you level up. |
 | 🪧 **Close / open** | Tap 🪧 (or `C`) to close for a moment: no new customers come, customers already seated can still be served, cargo arrives instantly, and you can **Deep clean**. Tap *Buka lagi* to reopen. The clock keeps running, and so do your rivals! |
 | 🧹 **Cleaning** | Customers leave trash, and cooking sometimes spills. The ✨ meter loses 7 % for each mess. Lower cleanliness means less patience and smaller tips. Tap a mess to clean it (puddles take two taps). Mess carries over to the next day. |
+| 🍽️ **Meja Racik (food merge)** | From level 4 a merge table opens. Combine one of each of two foods into a special dish that pays 1.6× the two foods together: 🧋+🍤 Paket Hemat (L4), 🍌+🍤 Pisang Goreng (L6), 🍜+🍘 Mie Kerupuk (L8), ☕+🍞 Roti Kopi (L11), 🍛+🧋 Paket Kenyang (L13), 🍛+🍢 Nasi Goreng Sate (L18), 🥞+🍦 Martabak Es Krim (L24). A recipe shows up once you reach its level and own both foods. Customers start asking for merged dishes; serving them combines the dish for you if the ingredients are ready. Keys: <kbd>Z</kbd> <kbd>X</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>,</kbd> <kbd>.</kbd>. |
+| 🎭 **Special customers** | Characters with a trait drop by as you level up: 👴🏽 Opa Sabar (very patient), 🧒🏻 Anak Sekolah (in a hurry, pays more), 👷🏽‍♂️ Pak Kuli (one food, a big pile), 🧑🏽 Mas Ojol 🛵 (delivery order of three things, pays ×1.5), 🧕🏻 Bu RT (brings two friends), 💁🏻‍♀️ Selebgram Sasa (serve her fast and you go viral: the next 3 customers pay ×3; make her wait and a bad review keeps people away for a bit) and 🧐 Kritikus Kuliner (wants your most expensive dish, pays ×3). Plus 28 new everyday faces and 30 new names. |
 | 🛍️ **Tante Borong** | From level 23 a rich auntie visits once a day (twice from level 28). She orders a huge basket: up to 5 different products, several of each. Finish her whole order and it pays ×4, plus 5 bonus XP. Stock the shelf before she arrives! |
 | ⏱ **Rush hour** | The last 20 s: customers arrive faster and pay ×1.5. |
 | 🔥 **Combo** | Each happy customer in a row adds +4 % coins (up to +100 %). Someone walks out, and it resets. 👑 VIPs pay ×2.5. |
@@ -63,7 +65,7 @@ from *How to play*.
 |---|---|
 | ⭐ **Stars** | Each day earns 1–3 stars for customers served. The targets grow with your level, and the HUD shows how close you are. |
 | 🎁 **Kotak Hoki** | Any day with a star lets you pick one of three lucky boxes: coins, XP, a free crate or a rare 💎 jackpot. The other two are revealed too. 3-star days have better odds. |
-| 📋 **Missions** | Three missions at a time (serve, combo, coins, cleaning, VIPs, race wins, Tante Borong…). Some count across days, some must happen in one day. Each pays coins and XP and is replaced by a new one. |
+| 📋 **Missions** | Three missions at a time (serve, combo, coins, cleaning, VIPs, merged dishes, special customers, race wins, Tante Borong…). Some count across days, some must happen in one day. Each pays coins and XP and is replaced by a new one. |
 | 🔥 **Daily gift** | The first visit each day gives a gift that grows for 7 days in a row (day 7 is a big chest with XP). Missing a day restarts the streak. |
 
 **Calm effects** (on by default) turns off screen shake, blinking, wobbling and fast background traffic so the

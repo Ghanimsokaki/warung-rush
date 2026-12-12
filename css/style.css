@@ -1437,3 +1437,77 @@ body.calm .spot-arrow { animation: none; }
   .hub-wallet .wallet b { font-size: 15px; }
   .hub-wallet .wallet-lg b { font-size: 20px; }
 }
+
+/* ============ v5: Meja Racik (food merge) + special customers ============ */
+.floor.has-merge { grid-template-areas: 'counter counter' 'kitchen shelf' 'merge shelf'; }
+.merges {
+  grid-area: merge; position: relative; margin-top: -36px;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; padding: 30px 10px 10px; border-radius: 14px;
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 10px, transparent 10px 20px),
+    linear-gradient(#3fb8a5, #2a9a89);
+  box-shadow: 0 6px 0 #1d6f63, inset 0 0 0 3px rgba(0,0,0,.12);
+}
+.merges.hidden { display: none !important; }
+.merge-title {
+  position: absolute; top: 6px; left: 12px; right: 12px; color: #fff; font-weight: 900; font-size: 13px; letter-spacing: .02em;
+  text-shadow: 0 1px 0 rgba(0,0,0,.25); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.merge-title small { font-weight: 700; opacity: .85; margin-left: 6px; font-size: 11px; }
+.merge-item {
+  flex: 0 0 118px; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: #fff;
+  box-shadow: 0 4px 0 #1a5f55; position: relative;
+}
+.merge-item.bump { animation: nudge .3s; }
+.merge-item.done-pop { animation: donePop .35s; }
+.merge-btn {
+  position: relative; border: 0; background: #fff; padding: 6px 6px 5px; display: grid; justify-items: center; gap: 1px;
+  transition: background .2s;
+}
+.merge-btn:active { background: #e6faf6; }
+.merge-item .recipe { font-size: 13px; font-weight: 900; color: #7d8a88; display: flex; gap: 2px; align-items: center; }
+.merge-item .recipe i { font-style: normal; font-size: 16px; filter: grayscale(1); opacity: .45; transition: filter .2s, opacity .2s; }
+.merge-item .recipe i.have { filter: none; opacity: 1; }
+.merge-item .st-emoji { font-size: 32px; }
+.merge-item.can .st-emoji { animation: bob .6s ease-in-out infinite alternate; }
+.mg-name { font-weight: 900; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; color: #2c2f38; }
+.mg-price { font-size: 11px; font-weight: 800; color: #b07a12; }
+.merge-btn .k { position: absolute; top: 5px; left: 5px; font-size: 9px; padding: 0 4px; }
+.merge-item.can .merge-btn { background: linear-gradient(#fff, #e9fbf7); }
+.merge-item.needed { box-shadow: 0 4px 0 #1a5f55, 0 0 0 3px #ffd36b; }
+.merge-item .serve-btn { min-height: 40px; padding: 5px 6px 6px; }
+.merge-item .serve-btn .tray { font-size: 15px; }
+.merge-item .serve-btn.glow::after { right: 4px; top: 4px; font-size: 9px; padding: 1px 4px; }
+
+/* Special customers */
+.sp-badge {
+  position: absolute; left: -10px; bottom: -2px; font-size: 18px; width: 28px; height: 28px; display: grid; place-items: center;
+  background: #fff; border-radius: 50%; box-shadow: 0 2px 0 rgba(0,0,0,.2);
+}
+.ctag {
+  margin-top: 2px; font-size: 10px; font-weight: 900; color: #3d2a00; background: #ffe08a; padding: 0 7px; border-radius: 999px;
+  white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.customer.special .bubble { box-shadow: 0 0 0 3px #8be0d0, 0 4px 0 rgba(0,0,0,.15); }
+.customer.special .cname { background: #1f8f7f; }
+.customer.sp-seleb .bubble { box-shadow: 0 0 0 3px #ff8fc7, 0 0 16px rgba(255, 120, 190, .5); }
+.customer.sp-seleb .cname { background: #d94b92; }
+.customer.sp-seleb .ctag { background: #ffd0e8; color: #6b0f3d; }
+.customer.sp-critic .bubble { box-shadow: 0 0 0 3px #2c2f38, 0 4px 0 rgba(0,0,0,.2); }
+.customer.sp-critic .cname { background: #2c2f38; }
+.customer.sp-critic .ctag { background: #e7e9ee; color: #2c2f38; }
+.customer.sp-kids .ctag { background: #ffc4b8; color: #6b1a0b; }
+.customer.sp-opa .ctag { background: #d6f2d9; color: #1d5a24; }
+.customer.friend .cname { background: rgba(31, 143, 127, .75); }
+
+@media (max-width: 760px) {
+  .floor.has-merge { grid-template-areas: 'counter' 'kitchen' 'merge' 'shelf'; }
+  .merges { margin-top: -26px; flex-wrap: nowrap; overflow-x: auto; padding: 26px 6px 8px; }
+  .merge-title { font-size: 12px; top: 5px; left: 8px; }
+  .merge-item { flex: 0 0 100px; }
+  .merge-item .st-emoji { font-size: 26px; }
+  .floor.has-merge .shelf { margin-top: -26px; }
+  .ctag { display: none; }
+  .sp-badge { width: 22px; height: 22px; font-size: 14px; left: -6px; }
+  .street:has(.seat:nth-child(5)) .sp-badge { display: none; }
+}

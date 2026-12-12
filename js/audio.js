@@ -84,6 +84,8 @@
     rush: () => [392, 523, 392, 523, 659, 784].forEach((f, i) => tone(f, 0.14, { type: 'sawtooth', vol: 0.06, delay: i * 0.09 })),
     buy: () => { tone(988, 0.08, { type: 'triangle', vol: 0.12 }); tone(1318, 0.18, { type: 'triangle', vol: 0.12, delay: 0.07 }); },
     nope: () => tone(180, 0.15, { type: 'square', vol: 0.06 }),
+    merge: () => { tone(440, 0.07, { type: 'triangle', vol: 0.1, slide: 660 }); tone(660, 0.07, { type: 'triangle', vol: 0.1, slide: 990, delay: 0.06 }); tone(1320, 0.14, { vol: 0.1, delay: 0.13 }); },
+    special: () => [587, 740, 880].forEach((f, i) => tone(f, 0.12, { type: 'triangle', vol: 0.1, delay: i * 0.07 })),
     sweep: () => { noise(0.12, 0.08, 0, 2500); noise(0.12, 0.07, 0.13, 3200); },
     close: () => { tone(330, 0.12, { type: 'triangle', vol: 0.12 }); tone(247, 0.2, { type: 'triangle', vol: 0.12, delay: 0.12 }); noise(0.2, 0.05, 0.05, 600); },
     end: () => [784, 659, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.12, delay: i * 0.11 })),

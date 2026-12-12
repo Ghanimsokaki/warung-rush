@@ -25,7 +25,10 @@
       dirt: [],
       upgrades: { owned: { esteh: true, gorengan: true, kerupuk: true, tehkotak: true }, speed: {}, price: {}, g: {} },
       stats: { rounds: 0, totalServed: 0, totalCoins: 0, bestServed: 0, bestCoins: 0, bestCombo: 0, wins: 0 },
-      settings: { sound: true },
+      settings: { sound: true, calm: true },
+      missions: [],
+      streak: {},
+      tutorialDone: false,
       publicIds: [],
       lastLocalId: null,
       welcomed: false,
@@ -53,6 +56,17 @@
     profile.upgrades.owned.kerupuk = true;
     profile.upgrades.owned.tehkotak = true;
     profile.level = WR.levelFromXp(profile.xp);
+    // People who already played before the tutorial existed don't need it.
+    if (saved && saved.tutorialDone === undefined && saved.stats && saved.stats.rounds > 0) profile.tutorialDone = true;
+    WR.Meta.ensureMissions(profile);
+  }
+
+  function setCalm(on) {
+    profile.settings.calm = on;
+    document.body.classList.toggle('calm', on);
+    const b = $('#btn-calm');
+    if (b) b.textContent = on ? '🌙 Calm effects: on' : '✨ Lively effects: on';
+    saveProfile();
   }
 
   function saveProfile() {
@@ -198,6 +212,11 @@
     $('#clean-sub').textContent = mess ? `✨ ${cleanPct}% · ${mess} mess${mess > 1 ? 'es' : ''}` : 'Sparkling clean ✨';
     $('#badge-clean').textContent = cleanPct < 80 ? 'dirty!' : '';
     $('#levels-sub').textContent = nu ? `Lv ${nu.L}: ${nu.u.icon} ${nu.u.text.replace(/^[^:]+: /, '')}` : 'All unlocked!';
+    $('#hub-streak').textContent = (profile.streak && profile.streak.count) || 0;
+    $('#hub-stars').textContent = profile.stats.stars || 0;
+    $('#hub-tip').innerHTML = hubTip();
+    $('#btn-open').classList.toggle('hint', !profile.tutorialDone);
+    renderMissions($('#hub-missions'), null);
     const st = profile.stats;
     $('#hub-stats').innerHTML = `
       <span>🏆 Best day <b>${st.bestServed}</b></span>
@@ -205,6 +224,112 @@
       <span>🥇 Races won <b>${st.wins || 0}</b></span>
       <span>🔥 Best combo <b>${st.bestCombo}</b></span>`;
     if (!WR.Game.running && !WR.Game.cleaning) WR.Game.preview(profile);
+  }
+
+  /** One suggestion for what to do next. */
+  function hubTip() {
+    if (!profile.tutorialDone) return '👆 Flip the sign to start your first day. <b>Mbok Darmi</b> will show you around!';
+    const soldOut = WR.SHELF.find((it) => profile.upgrades.owned[it.id] && !(profile.shelf[it.id] > 0));
+    if (soldOut) return `🗄️ <b>${soldOut.name}</b> is sold out. Restock it at the <b>Shelf</b>!`;
+    const canBuy = WR.PRODUCTS.find((p) => !profile.upgrades.owned[p.id] && lvl() >= p.level && profile.coins >= p.cost);
+    if (canBuy) return `🖥️ You can buy the <b>${canBuy.equip}</b> (${canBuy.emoji}) at the <b>Computer</b>!`;
+    if ((profile.dirt || []).length >= 3) return '🧹 Your warung is getting dirty. <b>Clean up</b> for happier customers!';
+    const nu = nextUnlock();
+    const xpLeft = nu ? WR.levelXp(nu.L) - profile.xp : 0;
+    if (nu && xpLeft <= 15) return `⭐ Only <b>${xpLeft} XP</b> to level ${nu.L}: ${nu.u.icon} ${esc(nu.u.text)}`;
+    const t = WR.starTargets(lvl());
+    return `⭐ Today's goal: serve <b>${t[2]}</b> customers for ⭐⭐⭐ and a better lucky box!`;
+  }
+
+  function renderMissions(wrap, live) {
+    WR.Meta.ensureMissions(profile);
+    wrap.innerHTML = '<div class="missions-title">📋 Missions</div>' + profile.missions.map((m) => {
+      const d = WR.Meta.describe(m);
+      const v = Math.min(m.goal, WR.Meta.valueOf(m, live));
+      return `<div class="mission ${v >= m.goal ? 'done' : ''}">
+        <span class="m-icon">${d.icon}</span>
+        <span class="m-body"><span class="m-text">${esc(d.text)}</span>
+          <span class="m-bar"><i style="transform:scaleX(${m.goal ? v / m.goal : 0})"></i></span></span>
+        <span class="m-prog">${d.type === 'sum' ? `${v}/${m.goal}` : d.type === 'day' && m.goal > 1 ? 'in 1 day' : ''}</span>
+        <span class="m-reward">🪙${m.coins}<small>+${m.xp} XP</small></span>
+      </div>`;
+    }).join('');
+  }
+
+  // Live mission checks during a day.
+  let liveDoneIds = new Set();
+  function onLiveStats(live) {
+    for (const m of WR.Meta.liveDone(profile, live)) {
+      if (liveDoneIds.has(m.id)) continue;
+      liveDoneIds.add(m.id);
+      const d = WR.Meta.describe(m);
+      const el = $('#mission-pop');
+      el.innerHTML = `<b>📋 Mission complete!</b><span>${d.icon} ${esc(d.text)}</span><small>🪙${m.coins} · +${m.xp} XP after the day</small>`;
+      el.classList.remove('show');
+      void el.offsetWidth;
+      el.classList.add('show');
+      WR.audio.sfx.record();
+    }
+  }
+
+  // ---------------------------------------------------------------- daily gift
+  let pendingGift = null;
+  function maybeDailyGift() {
+    if (!profile.tutorialDone || WR.Game.running) return false;
+    pendingGift = WR.Meta.dailyGift(profile);
+    if (!pendingGift) return false;
+    const g = pendingGift;
+    $('#daily-sub').textContent = g.count > 1 ? `🔥 ${g.count} days in a row! Come back tomorrow for an even bigger gift.` : 'Come back every day: the gift grows for 7 days!';
+    $('#daily-row').innerHTML = WR.Meta.STREAK_MULT.map((_, i) => `<div class="dr ${i < g.idx ? 'got' : i === g.idx ? 'today' : ''}"><small>Day ${i + 1}</small><span>${i === 6 ? '🧰' : i < g.idx ? '✔' : '🎁'}</span></div>`).join('');
+    $('#daily-gift').innerHTML = `<span>🪙</span><b>${g.coins}</b>${g.xp ? `<span>⭐</span><b>${g.xp} XP</b>` : ''}`;
+    show('screen-daily');
+    return true;
+  }
+
+  function claimDaily() {
+    if (!pendingGift) return;
+    const before = profile.level;
+    WR.Meta.claimGift(profile, pendingGift);
+    profile.level = WR.levelFromXp(profile.xp);
+    pendingGift = null;
+    saveProfile();
+    WR.audio.sfx.pay();
+    toast('Gift claimed! 🎁', 'good');
+    show('screen-hub');
+    if (profile.level > before) setTimeout(() => showLevelUp(before, profile.level), 400);
+  }
+
+  // ---------------------------------------------------------------- lucky box
+  let luckyBoxes = null;
+  function renderLucky(stars) {
+    const wrap = $('#res-lucky');
+    luckyBoxes = stars > 0 ? WR.Meta.rollBox(profile, stars) : null;
+    wrap.classList.toggle('hidden', !luckyBoxes);
+    wrap.classList.remove('opened');
+    if (!luckyBoxes) return;
+    $('.lucky-title').textContent = stars >= 3 ? '🎁 Kotak Hoki: ⭐⭐⭐ boxes have better prizes. Pick one!' : '🎁 Kotak Hoki: pick a lucky box!';
+    $('#lucky-boxes').innerHTML = luckyBoxes.map((_, i) => `<button class="lbox" data-box="${i}"><span class="lb-front">🎁</span><span class="lb-back"></span></button>`).join('');
+  }
+
+  function openBox(i) {
+    if (!luckyBoxes) return;
+    const boxes = luckyBoxes;
+    luckyBoxes = null;
+    const before = profile.level;
+    WR.Meta.applyReward(profile, boxes[i], shelfCap());
+    profile.level = WR.levelFromXp(profile.xp);
+    saveProfile();
+    $('#res-lucky').classList.add('opened');
+    $$('.lbox').forEach((b, j) => {
+      const rw = boxes[j];
+      b.querySelector('.lb-back').innerHTML = `<span>${rw.icon}</span><small>${esc(rw.label)}</small>`;
+      b.classList.add(j === i ? 'picked' : 'missed', 'open');
+      if (rw.jackpot) b.classList.add('jackpot');
+    });
+    $('.lucky-title').textContent = boxes[i].jackpot ? '💎 JACKPOT!!' : `You got: ${boxes[i].label}!`;
+    WR.audio.sfx[boxes[i].jackpot ? 'record' : 'pay']();
+    refreshCoins();
+    if (profile.level > before) setTimeout(() => showLevelUp(before, profile.level), 900);
   }
 
   // ---------------------------------------------------------------- clean-up mode
@@ -276,7 +401,12 @@
     $('#hud-day').textContent = profile.day;
     hideScreens();
     starting = false;
-    WR.Game.start(profile, { onEnd: onRoundEnd }, { best: profile.stats.bestServed, top });
+    liveDoneIds = new Set();
+    WR.Game.start(profile, {
+      onEnd: onRoundEnd,
+      onStat: onLiveStats,
+      onTutorialDone: () => { profile.tutorialDone = true; saveProfile(); },
+    }, { best: profile.stats.bestServed, top }, { tutorial: !profile.tutorialDone });
   }
 
   async function onRoundEnd(r) {
@@ -306,7 +436,14 @@
       if (profile.shelf[it.id] > before) made.push(`${it.emoji}+${profile.shelf[it.id] - before}`);
     }
 
+    // Stars, missions
+    const stars = r.stars || 0;
+    const dayStats = { ...(r.stats || {}), win: r.place === 1 && r.served > 0 ? 1 : 0, flawless: r.served >= 10 && r.lost === 0 ? 1 : 0, stars3: stars === 3 ? 1 : 0 };
+    const doneMissions = WR.Meta.finishDay(profile, dayStats);
+    profile.level = WR.levelFromXp(profile.xp);
+
     const st = profile.stats;
+    st.stars = (st.stars || 0) + stars;
     st.rounds++;
     st.totalServed += r.served;
     st.totalCoins += r.coins;
@@ -337,6 +474,17 @@
     // ---- results screen
     const record = r.served > prevBest && r.served > 0;
     $('#res-title').textContent = `Day ${dayPlayed} done!`;
+    $$('#res-stars i').forEach((el, i) => {
+      el.classList.remove('on');
+      if (i < stars) setTimeout(() => { el.classList.add('on'); WR.audio.sfx.ready(); }, 450 + i * 380);
+    });
+    const tg = WR.starTargets(prevLevel);
+    const near = [];
+    if (stars < 3) near.push(`Only <b>${tg[stars] - r.served}</b> more customer${tg[stars] - r.served > 1 ? 's' : ''} for ${'⭐'.repeat(stars + 1)}!`);
+    if (r.served < prevBest && prevBest - r.served <= 6) near.push(`So close! <b>${prevBest - r.served}</b> short of your best (${prevBest}).`);
+    $('#res-near').innerHTML = near.join(' ');
+    $('#res-missions').innerHTML = doneMissions.map((m) => `<div class="mission done"><span class="m-icon">${m.icon}</span><span class="m-body"><span class="m-text">✔ ${esc(m.text)}</span></span><span class="m-reward">🪙${m.coins}<small>+${m.xp} XP</small></span></div>`).join('');
+    renderLucky(stars);
     $('#res-record').classList.toggle('hidden', !record);
     $('#res-coins').textContent = r.coins + raceBonus;
     $('#res-spent').textContent = r.spent;
@@ -353,9 +501,12 @@
     $('#res-level').textContent = profile.level;
     const xp = xpProgress();
     $('#res-xp-fill').style.transform = `scaleX(${xp.frac})`;
-    $('#res-xp').textContent = `+${xpGain} XP`;
+    const mXp = doneMissions.reduce((s, m) => s + m.xp, 0);
+    $('#res-xp').textContent = `+${xpGain + mXp} XP`;
 
     const notes = [];
+    const nu = nextUnlock();
+    if (nu) notes.push(`⭐ <b>${Math.max(0, WR.levelXp(nu.L) - profile.xp)} XP</b> to level ${nu.L}: ${nu.u.icon} ${esc(nu.u.text)}`);
     if (raceBonus) notes.push(`🏆 Podium bonus <b>+${raceBonus}</b> coins`);
     if (r.events && r.events.length) notes.push(`🎲 Events: ${r.events.map((id) => WR.EVENTS.find((e) => e.id === id).icon).join(' ')}`);
     if (r.borong && r.borong.came) {
@@ -765,7 +916,7 @@
     $('#btn-open').addEventListener('click', play);
     $('#btn-res-again').addEventListener('click', play);
     $('#btn-res-board').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-board'); });
-    $('#btn-res-home').addEventListener('click', () => show('screen-hub'));
+    $('#btn-res-home').addEventListener('click', () => { show('screen-hub'); maybeDailyGift(); });
     $('#hub-me').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-character'); });
     $$('[data-go]').forEach((b) => b.addEventListener('click', () => { WR.audio.sfx.click(); show(b.dataset.go); }));
     $$('[data-back]').forEach((b) => b.addEventListener('click', back));
@@ -827,6 +978,10 @@
     $('#btn-reopen').addEventListener('click', () => WR.Game.setClosed(false));
     $('#btn-deep-clean').addEventListener('click', () => WR.Game.deepClean());
     $('#area-clean').addEventListener('click', startClean);
+    $('#btn-calm').addEventListener('click', () => { WR.audio.sfx.click(); setCalm(!profile.settings.calm); });
+    $('#btn-daily-claim').addEventListener('click', claimDaily);
+    $('#lucky-boxes').addEventListener('click', (e) => { const b = e.target.closest('[data-box]'); if (b) openBox(Number(b.dataset.box)); });
+    $('#btn-replay-tut').addEventListener('click', () => { profile.tutorialDone = false; saveProfile(); hideScreens(); play(); });
     $('#btn-clean-done').addEventListener('click', finishClean);
 
     $('#btn-reset').addEventListener('click', () =>
@@ -870,6 +1025,7 @@
     const persistent = await WR.db.isPersistent();
     if (!persistent) toast("Storage is unavailable in this browser mode — progress won't be saved.", 'bad');
     WR.audio.setEnabled(profile.settings.sound);
+    setCalm(profile.settings.calm !== false);
     $('#btn-mute').textContent = profile.settings.sound ? '🔊' : '🔇';
     bind();
     show('screen-hub', false);
@@ -879,7 +1035,7 @@
       saveProfile();
       show('screen-character');
       toast('Selamat datang! Create your character 🧑‍🍳');
-    }
+    } else maybeDailyGift();
     if (WR.leaderboard.publicAvailable()) WR.leaderboard.flushPending().catch(() => {});
   }
 

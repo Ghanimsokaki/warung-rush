@@ -79,8 +79,13 @@
     const seats = 3 + (g.seats || 0);
     return {
       closed: false,
+      level: profile.level || 1,
       deepClean: 0,
       borongAt: borongTimes(profile.level || 1),
+      stats: { shelfSold: 0, perfect: 0, cleaned: 0, cooked: 0, crates: 0 },
+      starT: WR.starTargets(profile.level || 1),
+      stars: 0,
+      tutorial: null,
       borong: { came: 0, served: 0, lost: 0, coins: 0 },
       dirt: (profile.dirt || []).slice(0, MAX_DIRT).map((d) => ({ ...d, id: ++uid })),
       bank: profile.coins,
@@ -198,10 +203,19 @@
     if (!S || S.phase !== 'playing' || S.paused) return;
     if (sh.truck > 0) { bump(sh.el, 'Truck is on the way'); return; }
     if (sh.ready >= sh.cap) { bump(sh.el, 'Shelf is full'); WR.audio.sfx.full(); return; }
-    if (wallet() < sh.crate) { bump(sh.el, `Need 🪙${sh.crate}`); WR.audio.sfx.nope(); return; }
-    S.spent += sh.crate;
+    const cost = S.tutorial ? 0 : sh.crate;
+    if (wallet() < cost) { bump(sh.el, `Need 🪙${sh.crate}`); WR.audio.sfx.nope(); return; }
+    S.spent += cost;
+    S.stats.crates++;
+    emitStats();
     WR.audio.sfx.truck();
     chefGo(sh.el, 'cook');
+    if (S.tutorial) {
+      floatText(sh.ui.cargo, 'Free!', 'info', '📦 a gift from Mbok Darmi');
+      deliverCargo(sh);
+      tutEvent('crate');
+      return;
+    }
     if (S.closed) {
       floatText(sh.ui.cargo, `-${sh.crate}`, 'spend', '📦 unloaded');
       deliverCargo(sh);
@@ -412,7 +426,10 @@
   function addDirt(zone, near) {
     if (!S || S.dirt.length >= MAX_DIRT) return;
     let d;
-    if (zone === 'street') {
+    if (zone === 'lesson') {
+      // The tutorial's trash: one tap, easy to see.
+      d = { zone: 'street', x: 50 + (near || 0), y: 62, kind: 'trash', e: '🥤', hp: 1, r: -15 };
+    } else if (zone === 'street') {
       // Between the stools, on the pavement in front of the counter.
       const n = S.seats.length;
       const i = near != null ? near : Math.floor(Math.random() * n);
@@ -464,6 +481,9 @@
     const el = d.el;
     d.el = null;
     S.dirt = S.dirt.filter((x) => x !== d);
+    S.stats.cleaned++;
+    emitStats();
+    tutEvent('cleaned');
     el.classList.add('cleaned');
     setTimeout(() => el.remove(), 400);
     floatText(el, '✨', 'clean');
@@ -497,11 +517,14 @@
       const el = d.el;
       d.el = null;
       S.dirt = S.dirt.filter((x) => x !== d);
+      S.stats.cleaned++;
       el.classList.add('cleaned');
       setTimeout(() => el.remove(), 400);
     }
     $('#btn-deep-clean').textContent = `🧹 Cleaning… ${Math.ceil(S.deepClean)}s`;
     if (S.deepClean <= 0) {
+      S.stats.cleaned += S.dirt.length;
+      emitStats();
       S.dirt.forEach((d) => d.el && d.el.remove());
       S.dirt = [];
       $('#btn-deep-clean').disabled = false;
@@ -584,17 +607,17 @@
     });
   }
 
-  function spawnCustomer(force, special) {
+  function spawnCustomer(force, special, fixedOrder) {
     const freeSeats = S.seats.filter((s) => !s.customer && (force || S.elapsed >= s.freeAt));
     if (!freeSeats.length) return false;
     const borong = special === 'borong';
     // She likes a seat in the middle where everyone can see her shopping.
     const seat = borong ? freeSeats.sort((a, b) => Math.abs(S.seats.indexOf(a) - (S.seats.length - 1) / 2) - Math.abs(S.seats.indexOf(b) - (S.seats.length - 1) / 2))[0] : pick(freeSeats);
-    const order = borong ? borongOrder() : orderFor();
+    const order = fixedOrder || (borong ? borongOrder() : orderFor());
     const items = order.reduce((n, l) => n + l.qty, 0);
-    const vip = !borong && S.elapsed > 8 && Math.random() < 0.07;
+    const vip = !borong && !fixedOrder && S.elapsed > 8 && Math.random() < 0.07;
     const base = borong ? 26 + items * 2.4 : 14 + items * 3.2;
-    const patience = base * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1) * (0.6 + 0.4 * cleanFrac());
+    const patience = fixedOrder ? 999 : base * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1) * (0.6 + 0.4 * cleanFrac());
     const [face, kind] = borong ? [WR.BORONG.face, 'f'] : pick(WR.FACES);
     const name = borong ? WR.BORONG.name : pick(WR.CUSTOMER_NAMES[kind]);
     const c = {
@@ -659,6 +682,7 @@
     const line = c.order.find((l) => l.pid === st.p.id);
     st.ready -= n;
     line.got += n;
+    if (st.shelf) S.stats.shelfSold += n;
     updateOrderView(c);
     flyItem(st, c);
     chefGo(c.el, 'carry', st.p.emoji);
@@ -725,6 +749,9 @@
       borongPop(total);
     }
     WR.audio.sfx.pay();
+    if (frac > 0.6) S.stats.perfect++;
+    emitStats();
+    tutEvent('paid');
     const mood = frac > 0.6 ? '😍' : frac > 0.3 ? '😊' : '😅';
     c.ui.mood.textContent = mood;
     floatText(c.el, `+${total}`, 'coin', frac > 0.6 ? 'Perfect!' : frac > 0.3 ? 'Nice!' : 'Phew!');
@@ -755,7 +782,7 @@
     seat.freeAt = S.elapsed + (how === 'happy' ? 0.5 : 0.9);
     c.el.classList.add('leave-' + how);
     setTimeout(() => c.el.remove(), 650);
-    if (Math.random() < (how === 'happy' ? 0.38 : 0.75)) {
+    if (!S.tutorial && Math.random() < (how === 'happy' ? Math.min(0.38, 0.18 + 0.01 * S.level) : 0.65)) {
       const i = S.seats.indexOf(seat);
       setTimeout(() => { if (S && S.phase === 'playing') addDirt('street', i); }, 500);
     }
@@ -780,6 +807,7 @@
     st.cooking = true;
     st.progress = 0;
     chefGo(st.el, 'cook');
+    tutEvent('cookStart');
     WR.audio.sfx.cook();
     WR.audio.sfx.sizzle();
   }
@@ -789,7 +817,10 @@
     st.progress = 0;
     st.ready = Math.min(st.cap, st.ready + st.p.batch);
     WR.audio.sfx.ready();
-    if (Math.random() < 0.08) addDirt('counter');
+    S.stats.cooked += st.p.batch;
+    emitStats();
+    tutEvent('cooked');
+    if (!S.tutorial && Math.random() < 0.08) addDirt('counter');
     st.el.classList.remove('done-pop');
     void st.el.offsetWidth;
     st.el.classList.add('done-pop');
@@ -823,6 +854,7 @@
 
   // ---------------------------------------------------------------- loop
   function update(dt) {
+    if (S.tutorial) { updateTutorial(dt); return; }
     S.elapsed += dt;
     S.time -= dt;
 
@@ -913,6 +945,8 @@
     $('#hud-combo').classList.toggle('hot', S.combo >= 5);
     $('#hud-combo').classList.toggle('on', S.combo >= 2);
     renderClean();
+    renderStars();
+    if (S.tutorial) placeSpot();
 
     for (const st of S.stations) {
       const sv = st.view;
@@ -974,6 +1008,39 @@
         if (c.view['i' + i] !== ok) { c.view['i' + i] = ok; c.ui.items[i].classList.toggle('avail', ok); }
       });
     }
+  }
+
+  function renderStars() {
+    const n = S.starT.filter((t) => S.served >= t).length;
+    const v = S.view;
+    if (v.starsKey !== n + ':' + S.served) {
+      v.starsKey = n + ':' + S.served;
+      $$('#hud-stars i').forEach((el, i) => el.classList.toggle('on', i < n));
+      const next = S.starT[n];
+      $('#hud-star-next').textContent = next ? `${S.served}/${next}` : '★MAX';
+    }
+    if (n > S.stars) {
+      S.stars = n;
+      if (S.phase === 'playing') {
+        floatText($('#hud-stars'), n === 3 ? '⭐⭐⭐ Max stars!' : `⭐ Star ${n}!`, 'race');
+        WR.audio.sfx.record();
+        const p = $('#hud-stars');
+        p.classList.remove('pulse');
+        void p.offsetWidth;
+        p.classList.add('pulse');
+      }
+    }
+  }
+
+  /** Live numbers for missions. */
+  function liveStats() {
+    return {
+      served: S.served, combo: S.bestCombo, coins: S.coins, vip: S.vipServed, borong: S.borong.served,
+      ...S.stats,
+    };
+  }
+  function emitStats() {
+    if (S && !S.tutorial && S.phase === 'playing' && hooks.onStat) hooks.onStat(liveStats());
   }
 
   function renderClean() {
@@ -1043,6 +1110,7 @@
   }
 
   function coinBurst(anchor, n) {
+    if (document.body.classList.contains('calm')) n = Math.min(n, 2);
     const a = centerOf(anchor);
     const b = centerOf($('#hud-coins-pill'));
     for (let i = 0; i < n; i++) {
@@ -1090,6 +1158,159 @@
     setTimeout(() => el.remove(), 1300);
   }
 
+  // ---------------------------------------------------------------- first-day tutorial
+  const $$ = (q) => [...document.querySelectorAll(q)];
+  const stEl = (id, part) => { const st = S.byId[id]; return st && st.el && st.el.querySelector(part); };
+  const tutCustomer = () => waitingCustomers().find((c) => !c.done);
+  const firstShelf = () => S.shelf[0];
+
+  const TUTORIAL = [
+    { text: "Selamat datang! I'm <b>Mbok Darmi</b> 👋 I've run warungs for 40 years. Let me show you the basics. It takes one minute!", next: "Let's start" },
+    {
+      enter() { spawnCustomer(true, null, [{ pid: S.stations[0].p.id, qty: 1, got: 0 }]); },
+      target: () => stEl(S.stations[0].p.id, '.cook-btn'),
+      text: () => `A customer! They want <b>${S.stations[0].p.name} ${S.stations[0].p.emoji}</b>. Tap the <b>stove</b> to start cooking.`,
+      done: 'cookStart',
+    },
+    {
+      target: () => stEl(S.stations[0].p.id, '.cook-btn'),
+      text: 'Cooking… Tap the stove <b>again</b> to stir. It gets ready faster!',
+      done: 'cooked',
+    },
+    {
+      target: () => stEl(S.stations[0].p.id, '.serve-btn'),
+      text: 'Ready! Tap the <b>tray</b> to serve it. (Tapping the customer works too.)',
+      done: 'paid',
+    },
+    {
+      target: () => $('#hud-coins-pill'),
+      text: 'Ka-ching! 🪙 Serve <b>fast</b> for bigger tips, and serve people one after another for a <b>combo 🔥</b>.',
+      next: 'Next',
+    },
+    {
+      skip: () => !firstShelf(),
+      enter() {
+        const sh = firstShelf();
+        if (sh.ready < 2) sh.ready = 2;
+        spawnCustomer(true, null, [{ pid: sh.p.id, qty: 1, got: 0 }]);
+      },
+      target: () => firstShelf().ui.serve,
+      text: () => `This one wants <b>${firstShelf().p.name} ${firstShelf().p.emoji}</b> from your <b>shelf</b>. Shelf goods are ready right away. Tap it!`,
+      done: 'paid',
+    },
+    {
+      skip: () => !firstShelf() || firstShelf().ready >= firstShelf().cap,
+      target: () => firstShelf().ui.cargo,
+      text: 'Shelf goods run out. Tap <b>📦</b> to order a crate, and a truck brings more. This one is on me!',
+      done: 'crate',
+    },
+    {
+      enter() { addDirt('lesson', S.seats.length % 2 ? 8 : 0); },
+      target: () => (S.dirt[S.dirt.length - 1] || {}).el,
+      text: 'Oh no, trash! 🥤 A dirty warung makes customers <b>impatient</b> and they tip less. <b>Tap the trash</b> to clean it.',
+      done: 'cleaned',
+    },
+    {
+      target: () => $('#btn-toggle-shop'),
+      text: 'Need a moment to restock or clean? Tap <b>🪧</b> to <b>close</b> for a bit: no new customers come. Tap again to reopen. The clock keeps running!',
+      next: 'Got it',
+    },
+    {
+      target: () => $('#hud-stars'),
+      text: () => `Serve <b>${S.starT[0]}, ${S.starT[1]} and ${S.starT[2]}</b> customers for ⭐⭐⭐. Every star day gives you a <b>lucky box 🎁</b>!`,
+      next: 'Next',
+    },
+    {
+      target: () => $('#race'),
+      text: 'Every day is a <b>race</b> against rival warungs 🛺🚐🚚. You have <b>90 seconds</b>. Serve as many customers as you can. That\'s your score on the leaderboard!',
+      next: "Let's go! 🚀",
+    },
+  ];
+
+  function tutGo(i) {
+    while (i < TUTORIAL.length && TUTORIAL[i].skip && TUTORIAL[i].skip()) i++;
+    if (i >= TUTORIAL.length) { tutFinish(false); return; }
+    S.tutorial = { i, wait: 0 };
+    const step = TUTORIAL[i];
+    if (step.enter) step.enter();
+    const coach = $('#coach');
+    coach.hidden = false;
+    $('#coach-text').innerHTML = typeof step.text === 'function' ? step.text() : step.text;
+    const nb = $('#coach-next');
+    nb.hidden = !step.next;
+    nb.textContent = step.next || '';
+    $('#coach-steps').innerHTML = TUTORIAL.map((_, j) => `<i class="${j < i ? 'done' : j === i ? 'on' : ''}"></i>`).join('');
+    coach.classList.remove('pop');
+    void coach.offsetWidth;
+    coach.classList.add('pop');
+    WR.audio.sfx.click();
+    placeSpot();
+  }
+
+  function tutEvent(name) {
+    if (!S || !S.tutorial || S.tutorial.wait) return;
+    const step = TUTORIAL[S.tutorial.i];
+    if (step.done !== name) return;
+    S.tutorial.wait = 0.55; // a beat to enjoy the result
+  }
+
+  function updateTutorial(dt) {
+    // Time stands still during the lesson; only cooking and trucks move.
+    for (const st of S.stations) {
+      if (st.cooking) {
+        st.progress += dt / st.dur;
+        if (st.progress >= 1) finishCooking(st);
+      }
+    }
+    if (S.tutorial && S.tutorial.wait) {
+      S.tutorial.wait -= dt;
+      if (S.tutorial.wait <= 0) tutGo(S.tutorial.i + 1);
+    }
+  }
+
+  function placeSpot() {
+    const spot = $('#spot');
+    const step = S && S.tutorial && TUTORIAL[S.tutorial.i];
+    const el = step && step.target && step.target();
+    const coach = $('#coach');
+    if (!el || !el.getBoundingClientRect) { spot.hidden = true; coach.classList.remove('at-top'); return; }
+    const r = el.getBoundingClientRect();
+    spot.hidden = false;
+    const pad = 6;
+    spot.style.left = r.left - pad + 'px';
+    spot.style.top = r.top - pad + 'px';
+    spot.style.width = r.width + pad * 2 + 'px';
+    spot.style.height = r.height + pad * 2 + 'px';
+    spot.classList.toggle('below', r.top < 90);
+    coach.classList.toggle('at-top', r.top + r.height / 2 > window.innerHeight * 0.5);
+  }
+
+  function tutFinish(silent) {
+    if (!S || !S.tutorial) return;
+    S.tutorial = null;
+    $('#coach').hidden = true;
+    $('#spot').hidden = true;
+    if (hooks.onTutorialDone) hooks.onTutorialDone();
+    if (silent) return;
+    // The real day starts now, with a fresh clock.
+    S.time = WR.CONFIG.roundSeconds;
+    S.elapsed = 0;
+    S.lastTick = Math.ceil(S.time);
+    S.spawnT = 0.8;
+    S.eventAt = [rand(30, 40), rand(55, 65)].filter((t) => t < WR.CONFIG.roundSeconds - 8);
+    const el = $('#countdown');
+    el.textContent = 'BUKA!';
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    WR.audio.sfx.go();
+    WR.audio.startMusic();
+    setTimeout(() => el.classList.remove('show'), 600);
+  }
+
+  $('#coach-next').addEventListener('click', () => { if (S && S.tutorial) tutGo(S.tutorial.i + 1); });
+  $('#coach-skip').addEventListener('click', () => { if (S && S.tutorial) tutFinish(false); });
+
   // ---------------------------------------------------------------- lifecycle
   function countdown() {
     const el = $('#countdown');
@@ -1124,6 +1345,7 @@
   }
 
   function endRound() {
+    if (S.tutorial) tutFinish(true);
     S.phase = 'over';
     WR.audio.stopMusic();
     WR.audio.setTempo(1);
@@ -1151,6 +1373,8 @@
       vip: S.vipServed,
       dirt: saveDirt(),
       borong: { ...S.borong },
+      stats: liveStats(),
+      stars: S.starT.filter((t) => S.served >= t).length,
       clean: Math.round(cleanliness()),
     };
     // Customers still waiting leave when the shutters come down.
@@ -1168,7 +1392,7 @@
   }
 
   WR.Game = {
-    start(profile, h, raceInfo) {
+    start(profile, h, raceInfo, opts) {
       hooks = h || {};
       cancelAnimationFrame(rafId);
       S = buildState(profile, raceInfo);
@@ -1183,8 +1407,12 @@
       render();
       lastTs = performance.now();
       rafId = requestAnimationFrame(loop);
-      countdown();
+      if (opts && opts.tutorial) {
+        S.phase = 'playing';
+        setTimeout(() => { if (S && S.phase === 'playing') tutGo(0); }, 300);
+      } else countdown();
     },
+    get inTutorial() { return !!S && !!S.tutorial; },
     /** Draw the stall (stations + empty stools) without starting a round. */
     preview(profile) {
       if (S) return;
@@ -1256,6 +1484,8 @@
     },
     abort() {
       if (!S) return;
+      $('#coach').hidden = true;
+      $('#spot').hidden = true;
       if (S.event) endEvent();
       cancelAnimationFrame(rafId);
       WR.audio.stopMusic();

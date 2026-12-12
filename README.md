@@ -53,13 +53,29 @@ on-device board).
 `Esc` pauses, and you can close the warung early from the pause menu (the day still counts). The game
 also pauses when you switch tabs. `M` mutes.
 
+**First time?** Your first day starts with a short tutorial: Mbok Darmi 👵🏽 walks you through cooking,
+serving, shelf goods, cargo, cleaning, closing and the race while the clock waits. You can skip it or replay it
+from *How to play*.
+
+**Coming back:**
+
+| | |
+|---|---|
+| ⭐ **Stars** | Each day earns 1–3 stars for customers served. The targets grow with your level, and the HUD shows how close you are. |
+| 🎁 **Kotak Hoki** | Any day with a star lets you pick one of three lucky boxes: coins, XP, a free crate or a rare 💎 jackpot. The other two are revealed too. 3-star days have better odds. |
+| 📋 **Missions** | Three missions at a time (serve, combo, coins, cleaning, VIPs, race wins, Tante Borong…). Some count across days, some must happen in one day. Each pays coins and XP and is replaced by a new one. |
+| 🔥 **Daily gift** | The first visit each day gives a gift that grows for 7 days in a row (day 7 is a big chest with XP). Missing a day restarts the streak. |
+
+**Calm effects** (on by default) turns off screen shake, blinking, wobbling and fast background traffic so the
+game is easy on the eyes. Switch to *Lively effects* in the warung menu if you like more motion.
+
 ## Storage (IndexedDB)
 
 All progress lives in the browser's IndexedDB (`warung-rush` database):
 
 | Store | What's in it |
 |---|---|
-| `profile` | Name, character, coins, day, XP and level, house, upgrades, shelf stock, factory, your product, lifetime stats, settings |
+| `profile` | Name, character, coins, day, XP and level, house, upgrades, shelf stock, factory, your product, dirt, missions, daily streak, tutorial progress, lifetime stats, settings |
 | `scores` | Every round played on this device (the "This device" leaderboard) |
 | `cache` | Last copy of the public leaderboard (shown when offline) and any rounds waiting to be uploaded |
 
@@ -111,7 +127,8 @@ js/data.js          products, shelf goods, upgrades, events, houses, levels, bal
 js/db.js            IndexedDB wrapper (memory fallback in private modes)
 js/audio.js         synthesized sound effects and music (Web Audio, no files)
 js/leaderboard.js   local + public leaderboard, offline queue
-js/game.js          the 90-second day: customers, stations, shelf, cargo, race, events, character
+js/game.js          the 90-second day: customers, stations, shelf, cargo, race, events, character, dirt, tutorial
+js/meta.js          stars, missions, lucky box, daily streak
 js/main.js          profile, hub and areas, levels, results, input
 assets/market.svg   night-market backdrop
 api/scores.js       Vercel serverless leaderboard (Vercel Blob or Upstash Redis)

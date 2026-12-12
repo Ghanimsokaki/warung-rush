@@ -1254,3 +1254,186 @@ body.cleaning .race, body.cleaning .hud .timer { opacity: .4; }
   .event-banner { white-space: normal; width: 92vw; font-size: 26px; line-height: 1.1; }
   .event-banner small { font-size: 14px; margin-top: 4px; }
 }
+
+/* ================================================================
+   v4: calm effects, stars, missions, lucky box, daily gift, tutorial
+   ================================================================ */
+
+/* ---- Calm effects (default): no shaking, blinking, wobbling or endless motion ---- */
+body.calm .string-lights i,
+body.calm.rush .timer-fill,
+body.calm .timer.low,
+body.calm .combo.hot,
+body.calm .customer[data-level="bad"] .face-e,
+body.calm .station.needed .ring,
+body.calm .station.cooking .st-emoji,
+body.calm .serve-btn.glow::after,
+body.calm .logo-main,
+body.calm .logo-foods span,
+body.calm .logo-steam i,
+body.calm .dot.live,
+body.calm .record-badge,
+body.calm[data-event="happy"] .pill-coins,
+body.calm .chef-face,
+body.calm .shelf-item.empty .stock,
+body.calm .shelf-item.needed .cargo-btn,
+body.calm .dp-emoji,
+body.calm .house-big,
+body.calm .level-road li.current .lr-num,
+body.calm .levelup-burst,
+body.calm .sign-btn.on,
+body.calm .pill-clean[data-level="bad"],
+body.calm.cleaning .dirt,
+body.calm .customer.borong .face { animation: none !important; }
+body.calm .combo.hot { transform: none; }
+body.calm .stall.shake { animation: angryGlow .5s ease; }
+@keyframes angryGlow { 30% { box-shadow: 0 0 0 4px var(--bad), 0 30px 60px rgba(0,0,0,.45); } }
+body.calm .station.cooking .ring-inner::before { animation-duration: 2.4s; }
+body.calm .car { animation-duration: calc(var(--d, 10s) * 3.5) !important; opacity: .55; }
+body.calm .car.lane-a:nth-child(5), body.calm .car.lane-b:nth-child(4) { display: none; }
+body.calm[data-event="rain"] .street::after { animation: none; opacity: .35; }
+body.calm .stall[data-dirty="bad"] .street::before, body.calm .stall[data-dirty="bad"] .floor::after { animation: none; }
+body.calm .floor .chef { transition-duration: .32s, .32s; transition-timing-function: ease-out; }
+body.calm .float { animation-duration: 1.2s; }
+body.calm .countdown.show, body.calm .rush-banner.show { animation-timing-function: ease-out; }
+body.calm .rush-banner, body.calm .countdown { rotate: 0deg; }
+.chip-btn { border: 2px solid #e5d7bb; background: #fff; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 800; color: #6b5b3e; }
+.hub-settings { margin-top: 8px; display: flex; justify-content: center; gap: 8px; }
+
+/* ---- Star meter in the HUD ---- */
+.pill-stars { gap: 2px; }
+.pill-stars i { font-style: normal; font-size: 17px; color: rgba(255,255,255,.25); line-height: 1; transition: color .3s, transform .3s; }
+.pill-stars i.on { color: var(--yellow); text-shadow: 0 0 8px rgba(255, 201, 60, .7); }
+.pill-stars small { font-size: 11px; font-weight: 900; opacity: .8; margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+/* ---- Mission popup during a day ---- */
+.mission-pop {
+  position: fixed; left: 50%; top: 118px; z-index: 36; transform: translate(-50%, -20px); opacity: 0; pointer-events: none;
+  background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 5px 0 var(--ink);
+  padding: 8px 16px; display: flex; flex-direction: column; align-items: center; gap: 1px; text-align: center; max-width: 92vw;
+}
+.mission-pop b { color: var(--teal-d); font-size: 15px; }
+.mission-pop span { font-size: 14px; font-weight: 800; }
+.mission-pop small { font-size: 12px; color: #8a7a5c; font-weight: 700; }
+.mission-pop.show { animation: missionPop 2.8s ease forwards; }
+@keyframes missionPop { 10%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -10px); } }
+
+/* ---- Missions list (hub + results) ---- */
+.missions { display: grid; gap: 6px; margin: 4px 0 14px; text-align: left; }
+.missions-title { font-size: 13px; font-weight: 900; color: #8a7a5c; text-transform: uppercase; letter-spacing: .06em; }
+.mission { display: grid; grid-template-columns: 30px 1fr auto auto; gap: 8px; align-items: center; background: #fff; border: 2px solid #f0e5cf; border-radius: 12px; padding: 6px 10px; }
+.mission.done { border-color: #9fe7c7; background: #ecfbf3; }
+.m-icon { font-size: 22px; text-align: center; }
+.m-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.m-text { font-size: 13px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
+.m-bar { height: 6px; border-radius: 9px; background: #efe4cf; overflow: hidden; }
+.m-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--teal), #6ee7b7); transform-origin: left; transition: transform .6s ease; }
+.m-prog { font-size: 12px; font-weight: 900; color: #8a7a5c; white-space: nowrap; }
+.m-reward { font-size: 13px; font-weight: 900; color: #b07b00; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; white-space: nowrap; }
+.m-reward small { font-size: 10px; color: var(--purple-d, #6d28d9); }
+.res-missions { display: grid; gap: 6px; margin: 4px 0 10px; text-align: left; }
+.res-missions:empty { display: none; }
+
+/* ---- Results: stars, near-miss ---- */
+.res-stars { display: flex; justify-content: center; gap: 10px; margin: 2px 0 4px; }
+.res-stars i { font-style: normal; font-size: 46px; line-height: 1; color: #e7dcc6; transition: color .25s, transform .35s cubic-bezier(.2, 1.6, .4, 1); }
+.res-stars i.on { color: var(--yellow); transform: scale(1.15); text-shadow: 0 3px 0 #c98a00, 0 0 18px rgba(255, 201, 60, .6); }
+.res-stars i:nth-child(2) { font-size: 56px; margin-top: -8px; }
+.res-near { font-size: 14px; font-weight: 800; color: var(--red-d); min-height: 4px; }
+.res-near:empty { display: none; }
+
+/* ---- Lucky box ---- */
+.lucky { background: linear-gradient(135deg, #fff4d6, #ffe6f3); border: 2px dashed #f2b6d6; border-radius: 16px; padding: 10px; margin: 6px 0 10px; }
+.lucky-title { display: block; font-size: 15px; margin-bottom: 8px; }
+.lucky-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.lbox { position: relative; height: 84px; border: 3px solid var(--ink); border-radius: 14px; background: linear-gradient(#ff8fc7, #e64b98); box-shadow: 0 5px 0 var(--ink); transition: transform .15s; perspective: 400px; }
+.lbox:hover { transform: translateY(-3px); }
+.lb-front { font-size: 42px; }
+.lb-back { display: none; flex-direction: column; align-items: center; gap: 2px; }
+.lb-back span { font-size: 30px; line-height: 1; }
+.lb-back small { font-size: 11px; font-weight: 900; line-height: 1.15; }
+.lbox.open { background: #fff; cursor: default; transform: none; animation: boxOpen .4s ease; }
+.lbox.open .lb-front { display: none; }
+.lbox.open .lb-back { display: flex; }
+.lbox.missed { opacity: .55; filter: grayscale(.4); box-shadow: 0 3px 0 var(--ink); }
+.lbox.picked { background: #fff6c9; box-shadow: 0 5px 0 var(--ink), 0 0 0 4px var(--yellow); }
+.lbox.jackpot.picked { background: linear-gradient(#e0f2ff, #b9e3ff); }
+@keyframes boxOpen { 50% { transform: scale(1.08); } }
+.lucky.opened .lbox { pointer-events: none; }
+
+/* ---- Daily gift ---- */
+.daily-card { width: min(520px, 100%); }
+.daily-sub { font-weight: 700; color: #5d4f36; margin: 0 0 12px; }
+.daily-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 12px; }
+.dr { background: #fff; border: 2px solid #f0e5cf; border-radius: 12px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.dr small { font-size: 10px; font-weight: 900; color: #8a7a5c; }
+.dr span { font-size: 22px; }
+.dr.got { background: #ecfbf3; border-color: #9fe7c7; }
+.dr.got span { color: var(--teal-d); font-weight: 900; font-size: 18px; }
+.dr.today { border-color: var(--yellow); background: #fff6c9; box-shadow: 0 0 0 3px rgba(255, 201, 60, .45); transform: scale(1.08); }
+.daily-gift { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 26px; margin-bottom: 4px; }
+.daily-gift b { font-size: 36px; font-weight: 900; margin-right: 10px; }
+
+/* ---- Tutorial: coach + spotlight ---- */
+.coach {
+  position: fixed; left: 50%; bottom: 16px; z-index: 60; transform: translateX(-50%);
+  width: min(560px, calc(100vw - 20px)); display: flex; gap: 12px; align-items: flex-start;
+  background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: 20px; box-shadow: 0 8px 0 var(--ink), 0 20px 40px rgba(0,0,0,.4);
+  padding: 12px 14px;
+}
+.coach[hidden], .spot[hidden] { display: none !important; }
+.coach.at-top { bottom: auto; top: 112px; }
+.coach.pop { animation: coachIn .3s ease; }
+@keyframes coachIn { from { opacity: 0; transform: translate(-50%, 10px); } }
+.coach-face { font-size: 54px; line-height: 1; flex: none; }
+.coach-body { flex: 1; min-width: 0; text-align: left; }
+.coach-name { font-size: 13px; color: var(--red); text-transform: uppercase; letter-spacing: .08em; }
+.coach-body p { margin: 2px 0 8px; font-size: 16px; line-height: 1.4; font-weight: 600; }
+.coach-row { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+.coach-row .link-btn { margin: 0; }
+.coach-row .btn { padding: 8px 18px; font-size: 16px; }
+.coach-row .btn[hidden] { display: none; }
+.coach-steps { margin-right: auto; display: flex; gap: 4px; }
+.coach-steps i { width: 8px; height: 8px; border-radius: 50%; background: #e7dcc6; }
+.coach-steps i.done { background: var(--teal); }
+.coach-steps i.on { background: var(--orange); }
+.spot {
+  position: fixed; z-index: 55; pointer-events: none; border-radius: 16px;
+  box-shadow: 0 0 0 4px var(--yellow), 0 0 0 9999px rgba(14, 10, 32, .45);
+  transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease;
+}
+.spot-arrow { position: absolute; left: 50%; top: -40px; transform: translateX(-50%); font-size: 32px; filter: drop-shadow(0 3px 0 rgba(0,0,0,.4)); animation: arrowNudge 1.4s ease-in-out infinite; }
+.spot.below .spot-arrow { top: auto; bottom: -42px; transform: translateX(-50%) scaleY(-1); }
+@keyframes arrowNudge { 50% { translate: 0 6px; } }
+body.calm .spot-arrow { animation: none; }
+.open-sign.hint::after {
+  content: '👆 Tap to open!'; position: absolute; left: 50%; bottom: -30px; transform: translateX(-50%);
+  background: var(--ink); color: #fff; font-size: 13px; font-weight: 900; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+}
+.open-sign { position: relative; }
+.open-sign.hint { margin-bottom: 22px; }
+
+@media (max-width: 760px) {
+  .pill-stars i { font-size: 13px; }
+  .pill-stars small { display: none; }
+  .pill-clean span { display: none; }
+  .mission { grid-template-columns: 26px 1fr auto; padding: 5px 8px; }
+  .mission .m-prog { display: none; }
+  .m-text { font-size: 12px; white-space: normal; }
+  .lbox { height: 74px; }
+  .lb-front { font-size: 34px; }
+  .coach { padding: 10px; gap: 8px; bottom: 8px; }
+  .coach.at-top { top: 96px; }
+  .coach-face { font-size: 38px; }
+  .coach-body p { font-size: 14px; }
+  .res-stars i { font-size: 38px; }
+  .res-stars i:nth-child(2) { font-size: 46px; }
+  .daily-row { gap: 3px; }
+  .dr span { font-size: 18px; }
+  .hub-wallet { flex-wrap: wrap; justify-content: flex-end; }
+}
+@media (max-width: 760px) {
+  .hub-wallet .wallet { padding: 4px 8px; font-size: 13px; }
+  .hub-wallet .wallet b { font-size: 15px; }
+  .hub-wallet .wallet-lg b { font-size: 20px; }
+}

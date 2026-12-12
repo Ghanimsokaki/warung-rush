@@ -22,6 +22,7 @@
       <div class="hud-left">
         <div class="pill" title="Day"><span class="pill-label">Day</span><b id="hud-day">1</b></div>
         <div class="pill pill-served" title="Customers served this round"><span>👥</span><b id="hud-served">0</b></div>
+        <div class="pill pill-stars" id="hud-stars" title="Stars today: serve more customers to fill them"><i>★</i><i>★</i><i>★</i><small id="hud-star-next"></small></div>
         <div class="pill pill-coins" id="hud-coins-pill" title="Your coins (cargo is paid from this)"><span>🪙</span><b id="hud-coins">0</b></div>
         <div class="pill pill-clean" id="hud-clean" title="Cleanliness: dirty shops make customers impatient and tip less"><span>✨</span><b id="hud-clean-n">100%</b></div>
       </div>
@@ -85,6 +86,22 @@
       </div>
     </main>
 
+    <!-- First-day tutorial -->
+    <div class="spot" id="spot" hidden><span class="spot-arrow">👇</span></div>
+    <div class="coach" id="coach" hidden>
+      <div class="coach-face">👵🏽</div>
+      <div class="coach-body">
+        <b class="coach-name">Mbok Darmi</b>
+        <p id="coach-text"></p>
+        <div class="coach-row">
+          <span class="coach-steps" id="coach-steps"></span>
+          <button class="link-btn" id="coach-skip">Skip tutorial</button>
+          <button class="btn btn-primary" id="coach-next">Next</button>
+        </div>
+      </div>
+    </div>
+    <div class="mission-pop" id="mission-pop"></div>
+
     <div class="clean-bar" id="clean-bar">
       <span>🧹 Tap trash &amp; spills to clean</span>
       <b id="clean-pct">✨ 100%</b>
@@ -111,6 +128,8 @@
           <div class="hub-wallet">
             <div class="wallet wallet-lg">🪙 <b id="hub-coins">0</b></div>
             <div class="wallet">📅 Day <b id="hub-day">1</b></div>
+            <div class="wallet" title="Days in a row you've played">🔥 <b id="hub-streak">0</b></div>
+            <div class="wallet" title="Stars earned">⭐ <b id="hub-stars">0</b></div>
           </div>
         </div>
 
@@ -126,7 +145,8 @@
             <span class="sign-face sign-open"><b>BUKA!</b><small>open for business</small></span>
           </span>
         </button>
-        <p class="hub-hint">Flip the sign to open your warung for a <b>90-second</b> day.</p>
+        <p class="hub-hint" id="hub-tip">Flip the sign to open your warung for a <b>90-second</b> day.</p>
+        <div class="missions" id="hub-missions"></div>
 
         <div class="areas">
           <button class="area" data-go="screen-shop"><span class="area-e">🖥️</span><b>Computer</b><small>Equipment &amp; upgrades</small><span class="area-badge" id="badge-shop"></span></button>
@@ -140,6 +160,9 @@
           <button class="area" data-go="screen-help"><span class="area-e">❓</span><b>How to play</b><small>Controls &amp; tips</small></button>
         </div>
         <div class="hub-stats" id="hub-stats"></div>
+        <div class="hub-settings">
+          <button class="chip-btn" id="btn-calm" title="Fewer moving and flashing effects">🌙 Calm effects</button>
+        </div>
         <button class="link-btn" id="btn-reset">Reset progress</button>
       </div>
     </section>
@@ -269,10 +292,25 @@
           <li><span class="big-e">⏱</span><div>The last 20 seconds are <b>RUSH HOUR</b>: more customers, and they pay x1.5. Watch for random <b>events</b> too!</div></li>
           <li><span class="big-e">🔥</span><div>Serve customers back to back for a <b>combo</b>. If someone walks out, the combo resets. 👑 <b>VIPs</b> pay x2.5.</div></li>
           <li><span class="big-e">🛍️</span><div>From level 23, <b>Tante Borong</b> visits: she orders a huge basket of almost everything you sell. Finish her whole order for <b>x4 coins</b> and bonus XP. Stock up the shelf before she comes!</div></li>
+          <li><span class="big-e">📋</span><div>Finish <b>missions</b> for bonus coins and XP, earn <b>stars</b> to open a lucky box 🎁, and come back every day for a growing <b>daily gift</b>.</div></li>
           <li><span class="big-e">⭐</span><div>Level up to 30 to unlock new food, goods, upgrades, events, houses and hats.</div></li>
         </ol>
         <div class="keys"><b>Keyboard:</b> <kbd>1</kbd>–<kbd>8</kbd> cook · <kbd>Q</kbd>–<kbd>I</kbd> serve food · <kbd>A</kbd>–<kbd>H</kbd> serve shelf goods · <kbd>Shift</kbd>+<kbd>A</kbd>–<kbd>H</kbd> order cargo · <kbd>Space</kbd> serve the most urgent customer · <kbd>C</kbd> close/open · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
-        <button class="btn btn-primary" data-back>Got it!</button>
+        <div class="btn-row">
+          <button class="btn btn-teal" id="btn-replay-tut">🎓 Replay the tutorial</button>
+          <button class="btn btn-primary" data-back>Got it!</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ DAILY GIFT ============ -->
+    <section class="screen hidden" id="screen-daily">
+      <div class="card daily-card">
+        <h2>🎁 Hadiah Harian</h2>
+        <p class="daily-sub" id="daily-sub">Come back every day for a bigger gift!</p>
+        <div class="daily-row" id="daily-row"></div>
+        <div class="daily-gift" id="daily-gift"></div>
+        <button class="btn btn-primary btn-big" id="btn-daily-claim">Claim!</button>
       </div>
     </section>
 
@@ -300,6 +338,8 @@
       <div class="card results-card">
         <div class="results-title" id="res-title">Day 1 done!</div>
         <div class="record-badge hidden" id="res-record">⭐ NEW PERSONAL BEST! ⭐</div>
+        <div class="res-stars" id="res-stars"><i>★</i><i>★</i><i>★</i></div>
+        <div class="res-near" id="res-near"></div>
         <div class="res-top">
           <div class="res-big"><span class="res-num" id="res-served">0</span><span class="res-label">customers served</span></div>
           <div class="podium" id="res-podium"></div>
@@ -314,6 +354,11 @@
           <span class="lvl-badge">Lv <b id="res-level">1</b></span>
           <span class="xpbar big"><i id="res-xp-fill"></i></span>
           <b class="xp-gain" id="res-xp">+0 XP</b>
+        </div>
+        <div class="res-missions" id="res-missions"></div>
+        <div class="lucky" id="res-lucky">
+          <b class="lucky-title">🎁 Kotak Hoki: pick a lucky box!</b>
+          <div class="lucky-boxes" id="lucky-boxes"></div>
         </div>
         <div class="res-notes" id="res-notes"></div>
         <div class="res-rank" id="res-rank">Submitting to the public leaderboard…</div>
@@ -364,6 +409,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/data.js"></script>
+  <script src="js/meta.js"></script>
   <script src="js/db.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/leaderboard.js"></script>

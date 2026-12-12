@@ -911,7 +911,7 @@
     tutEvent('paid');
     const mood = frac > 0.6 ? '😍' : frac > 0.3 ? '😊' : '😅';
     c.ui.mood.textContent = mood;
-    floatText(c.el, `+${total}`, 'coin', frac > 0.6 ? 'Perfect!' : frac > 0.3 ? 'Nice!' : 'Phew!');
+    floatText(c.el, `+${total} 🪙`, 'coin', frac > 0.6 ? 'Perfect!' : frac > 0.3 ? 'Nice!' : 'Phew!');
     coinBurst(c.el, Math.min(8, 2 + Math.floor(total / 10)));
     if (S.combo >= 3 && S.combo % 5 === 0) comboPop(S.combo);
     if (S.combo === 5) setTimeout(() => tipOnce('combo', '<b>Combo x5!</b> 🔥 Every customer in a row pays a bit more (up to +100%). If someone walks out, the combo goes back to 0.', () => $('#hud-combo')), 500);
@@ -1051,11 +1051,47 @@
     }
   }
 
+  // ---------------------------------------------------------------- stuck hint
+  // Food is ready and someone wants it, but nobody has been served yet: after 5 s,
+  // point at the glowing tray (or shelf item) with a short hint.
+  function stuckTarget() {
+    for (const st of S.stations) if (st.ready > 0 && demandFor(st) > 0) return { el: st.ui.serve, text: "Food's ready! Tap the glowing tray or the customer." };
+    for (const sh of S.shelf) if (sh.ready > 0 && demandFor(sh) > 0) return { el: sh.ui.serve, text: 'Tap the glowing shelf item to serve!' };
+    return null;
+  }
+
+  function updateStuck(dt) {
+    if (S.served > (S.servedBase || 0)) { if (S.stuckEl) hideStuck(); return; } // the tutorial's customer doesn't count
+    const t = stuckTarget();
+    if (!t) { S.stuckT = 0; if (S.stuckEl) hideStuck(); return; }
+    S.stuckT = (S.stuckT || 0) + dt;
+    if (S.stuckT < 5) return;
+    if (!S.stuckEl) {
+      const el = document.createElement('div');
+      el.className = 'stuck-hint';
+      el.innerHTML = '<span class="sh-arrow">👇</span><span class="sh-text"></span>';
+      $('#fx').appendChild(el);
+      S.stuckEl = el;
+      WR.audio.sfx.click();
+    }
+    const txt = S.stuckEl.querySelector('.sh-text');
+    if (txt.dataset.src !== t.text) { txt.dataset.src = t.text; txt.textContent = t.text; }
+    const r = t.el.getBoundingClientRect();
+    S.stuckEl.style.left = r.left + r.width / 2 + 'px';
+    S.stuckEl.style.top = r.top + 'px';
+  }
+
+  function hideStuck() {
+    if (S && S.stuckEl) { S.stuckEl.remove(); S.stuckEl = null; }
+    document.querySelectorAll('.stuck-hint').forEach((el) => el.remove());
+  }
+
   // ---------------------------------------------------------------- loop
   function update(dt) {
     if (S.tutorial) { updateTutorial(dt); return; }
     S.elapsed += dt;
     S.time -= dt;
+    updateStuck(dt);
 
     if (!S.rush && S.time <= WR.CONFIG.rushSeconds) {
       S.rush = true;
@@ -1165,6 +1201,8 @@
       setText(st.ui.want, sv, 'want', want > 0 ? `${want} wanted` : '');
       const canServe = st.ready > 0 && want > 0;
       if (sv.canServe !== canServe) { sv.canServe = canServe; st.ui.serve.classList.toggle('glow', canServe); }
+      const hasFood = st.ready > 0;
+      if (sv.hasFood !== hasFood) { sv.hasFood = hasFood; st.el.classList.toggle('has-food', hasFood); }
       const needCook = want > st.ready && !st.cooking;
       if (sv.needCook !== needCook) { sv.needCook = needCook; st.el.classList.toggle('needed', needCook); }
     }
@@ -1415,65 +1453,33 @@
     critic: 'The <b>food critic</b> 🧐 always orders your <b>most expensive dish</b>. Get it to him and he pays x3!',
   };
 
+  // Day 1 lesson: cook, serve, clean. One short line each; the clock waits.
   const TUTORIAL = [
-    { text: "Selamat datang! I'm <b>Mbok Darmi</b> 👋 I've run warungs for 40 years. Let me show you the basics. It takes one minute!", next: "Let's start" },
     {
       enter() { spawnCustomer(true, null, [{ pid: S.stations[0].p.id, qty: 1, got: 0 }]); },
       target: () => stEl(S.stations[0].p.id, '.cook-btn'),
-      text: () => `A customer! They want <b>${S.stations[0].p.name} ${S.stations[0].p.emoji}</b>. Tap the <b>stove</b> to start cooking.`,
+      text: () => `A customer wants <b>${S.stations[0].p.emoji} ${S.stations[0].p.name}</b>: tap the <b>stove</b>!`,
       done: 'cookStart',
     },
     {
       target: () => stEl(S.stations[0].p.id, '.cook-btn'),
-      text: 'Cooking… Tap the stove <b>again</b> to stir. It gets ready faster!',
+      text: 'Cooking! Tap the stove <b>again</b> to stir it faster.',
       done: 'cooked',
     },
     {
       target: () => stEl(S.stations[0].p.id, '.serve-btn'),
-      text: 'Ready! Tap the <b>tray</b> to serve it. (Tapping the customer works too.)',
+      text: 'Ready! Tap the <b>tray</b> (or the customer) to serve.',
       done: 'paid',
-    },
-    {
-      target: () => $('#hud-coins-pill'),
-      text: 'Ka-ching! 🪙 Serve <b>fast</b> for bigger tips, and serve people one after another for a <b>combo 🔥</b>.',
-      next: 'Next',
-    },
-    {
-      skip: () => !firstShelf(),
-      enter() {
-        const sh = firstShelf();
-        if (sh.ready < 2) sh.ready = 2;
-        spawnCustomer(true, null, [{ pid: sh.p.id, qty: 1, got: 0 }]);
-      },
-      target: () => firstShelf().ui.serve,
-      text: () => `This one wants <b>${firstShelf().p.name} ${firstShelf().p.emoji}</b> from your <b>shelf</b>. Shelf goods are ready right away. Tap it!`,
-      done: 'paid',
-    },
-    {
-      skip: () => !firstShelf() || firstShelf().ready >= firstShelf().cap,
-      target: () => firstShelf().ui.cargo,
-      text: 'Shelf goods run out. Tap <b>📦</b> to order a crate, and a truck brings more. This one is on me!',
-      done: 'crate',
     },
     {
       enter() { addDirt('lesson', S.seats.length % 2 ? 8 : 0); },
       target: () => (S.dirt[S.dirt.length - 1] || {}).el,
-      text: 'Oh no, trash! 🥤 A dirty warung makes customers <b>impatient</b> and they tip less. <b>Tap the trash</b> to clean it.',
+      text: 'Trash makes customers grumpy: <b>tap it</b> to clean!',
       done: 'cleaned',
     },
     {
-      target: () => $('#btn-toggle-shop'),
-      text: 'Need a moment to restock or clean? Tap <b>🪧</b> to <b>close</b> for a bit: no new customers come. Tap again to reopen. The clock keeps running!',
-      next: 'Got it',
-    },
-    {
-      target: () => $('#hud-stars'),
-      text: () => `Serve <b>${S.starT[0]}, ${S.starT[1]} and ${S.starT[2]}</b> customers for ⭐⭐⭐. Every star day gives you a <b>lucky box 🎁</b>!`,
-      next: 'Next',
-    },
-    {
-      target: () => $('#race'),
-      text: 'Every day is a <b>race</b> against rival warungs 🛺🚐🚚. You have <b>90 seconds</b>. Serve as many customers as you can. That\'s your score on the leaderboard!',
+      target: () => $('#hud-served'),
+      text: 'That\'s it! Serve as many customers as you can in <b>90 seconds</b>.',
       next: "Let's go! 🚀",
     },
   ];
@@ -1544,6 +1550,8 @@
     if (hooks.onTutorialDone) hooks.onTutorialDone();
     if (silent) return;
     // The real day starts now, with a fresh clock.
+    S.servedBase = S.served;
+    S.stuckT = 0;
     S.time = WR.CONFIG.roundSeconds;
     S.elapsed = 0;
     S.lastTick = Math.ceil(S.time);
@@ -1591,6 +1599,7 @@
   }
 
   function resetStallUi() {
+    hideStuck();
     document.body.classList.remove('rush', 'shop-closed', 'cleaning');
     $('#sign-state').textContent = 'BUKA';
     $('#btn-toggle-shop').classList.remove('on');
@@ -1598,6 +1607,7 @@
 
   function endRound() {
     if (S.tutorial) tutFinish(true);
+    hideStuck();
     if (S.tipPause && WR.Coach) WR.Coach.clear();
     S.tipPause = false;
     S.phase = 'over';

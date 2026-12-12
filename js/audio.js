@@ -121,13 +121,33 @@
     }
   }
 
+  // Phones only allow sound after a tap: wake the audio on the first one.
+  function firstGesture() {
+    ['pointerdown', 'touchend', 'keydown'].forEach((ev) => document.removeEventListener(ev, firstGesture, true));
+    if (!ensure()) return;
+    try { // a silent blip unlocks iOS Safari
+      const b = ctx.createBuffer(1, 1, 22050);
+      const s = ctx.createBufferSource();
+      s.buffer = b;
+      s.connect(ctx.destination);
+      s.start(0);
+    } catch (e) { /* ignore */ }
+  }
+  ['pointerdown', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, firstGesture, true));
+
   WR.audio = {
     unlock: ensure,
     sfx,
     get enabled() { return enabled; },
     setEnabled(on) {
       enabled = on;
-      if (master) master.gain.value = on ? 0.9 : 0;
+      if (master) {
+        // Cut the master volume right now, including notes already scheduled.
+        const t = ctx.currentTime;
+        master.gain.cancelScheduledValues(t);
+        master.gain.setValueAtTime(on ? 0.9 : 0, t);
+      }
+      if (!on) { nextNoteTime = ctx ? ctx.currentTime : 0; }
     },
     startMusic() {
       if (!ensure()) return;

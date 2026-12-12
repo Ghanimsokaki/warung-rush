@@ -6,6 +6,20 @@
   <meta name="theme-color" content="#1b1535" />
   <meta name="description" content="Warung Rush: run an Indonesian night-market food stall. Cook, serve, race rival shops and climb the public leaderboard." />
   <title>Warung Rush</title>
+  <!-- Link preview (WhatsApp, Discord, X...). Image: assets/og-image.png, 1200x630 PNG. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Warung Rush" />
+  <meta property="og:title" content="Warung Rush — run a busy Indonesian food stall" />
+  <meta property="og:description" content="Cook, serve and race rival warungs in 90-second days. Free in your browser, in English or Bahasa Indonesia." />
+  <meta property="og:url" content="https://warung-rush.vercel.app/" />
+  <meta property="og:image" content="https://warung-rush.vercel.app/assets/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="A top-down warung with stoves, a shelf and customers waiting" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Warung Rush — run a busy Indonesian food stall" />
+  <meta name="twitter:description" content="Cook, serve and race rival warungs in 90-second days. Free in your browser." />
+  <meta name="twitter:image" content="https://warung-rush.vercel.app/assets/og-image.png" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍜</text></svg>" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -58,11 +72,10 @@
         <div class="sign"><span class="sign-small">WARUNG</span><span class="sign-name" id="sign-name">RUSH</span><span class="sign-state" id="sign-state">BUKA</span></div>
         <div class="seats" id="seats" aria-label="Customers"></div>
         <div class="closed-panel" id="closed-panel">
-          <b>🪧 TUTUP sebentar</b>
+          <button class="closed-badge" id="btn-reopen">🪧 Closed — tap to open!</button>
           <small>No new customers while closed. Cargo arrives instantly, and you can clean up. The clock keeps running!</small>
           <div class="cp-row">
             <button class="btn btn-teal" id="btn-deep-clean">🧹 Deep clean</button>
-            <button class="btn btn-primary" id="btn-reopen">▶ Buka lagi</button>
           </div>
         </div>
       </section>
@@ -96,7 +109,7 @@
         <p id="coach-text"></p>
         <div class="coach-row">
           <span class="coach-steps" id="coach-steps"></span>
-          <button class="link-btn" id="coach-skip">Skip tutorial</button>
+          <button class="coach-skip" id="coach-skip">Skip tutorial ⏭</button>
           <button class="btn btn-primary" id="coach-next">Next</button>
         </div>
       </div>
@@ -419,6 +432,10 @@
         <div class="record-badge hidden" id="res-record">⭐ NEW PERSONAL BEST! ⭐</div>
         <div class="res-stars" id="res-stars"><i>★</i><i>★</i><i>★</i></div>
         <div class="res-near" id="res-near"></div>
+        <div class="btn-row res-actions">
+          <button class="btn btn-primary" id="btn-res-again">▶ Next day</button>
+          <button class="btn btn-teal" id="btn-res-copy">📋 Copy score</button>
+        </div>
         <div class="res-top">
           <div class="res-big"><span class="res-num" id="res-served">0</span><span class="res-label">customers served</span></div>
           <div class="podium" id="res-podium"></div>
@@ -440,11 +457,10 @@
           <div class="lucky-boxes" id="lucky-boxes"></div>
         </div>
         <div class="res-notes" id="res-notes"></div>
-        <div class="res-rank" id="res-rank">Submitting to the public leaderboard…</div>
+        <div class="res-rank" id="res-rank"></div>
         <div class="btn-row">
           <button class="btn btn-ghost" id="btn-res-home">🏪 Back to the warung</button>
           <button class="btn btn-purple" id="btn-res-board">🏆 Leaderboard</button>
-          <button class="btn btn-primary" id="btn-res-again">▶ Next day</button>
         </div>
       </div>
     </section>
@@ -478,6 +494,7 @@
       <div class="card pause-card">
         <h2 id="confirm-title">Are you sure?</h2>
         <p id="confirm-text"></p>
+        <input id="confirm-input" class="confirm-input" autocomplete="off" autocapitalize="characters" spellcheck="false" hidden />
         <div class="btn-row">
           <button class="btn btn-ghost" id="btn-confirm-no">Cancel</button>
           <button class="btn btn-red" id="btn-confirm-yes">Yes</button>

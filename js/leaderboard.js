@@ -83,6 +83,7 @@
     async submitPublic(entry, token) {
       if (!publicAvailable()) return { ok: false, error: 'unavailable' };
       if (!token) return { ok: false, error: 'login' };
+      if (!entry || !(entry.served > 0)) return { ok: false, skipped: true, error: 'empty' }; // 0 customers: nothing to post
       try {
         const data = await request('POST', entry, token);
         if (data.scores) await cachePublic(data.scores);
@@ -113,6 +114,7 @@
       const uploaded = [];
       for (const item of rec.value) {
         if (!item || !item.token) continue; // old anonymous rounds can't be posted any more
+        if (!item.entry || !(item.entry.served > 0)) continue; // empty days are never posted
         try {
           const data = await request('POST', item.entry, item.token);
           uploaded.push(data.id);

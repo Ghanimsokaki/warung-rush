@@ -133,7 +133,7 @@
 
   /** Put your best day on the public board (the server keeps the better one). */
   async function postBestDay() {
-    if (!loggedIn() || !profile.bestDay) return null;
+    if (!loggedIn() || !profile.bestDay || !(profile.bestDay.served > 0)) return null;
     const res = await WR.leaderboard.submitPublic(profile.bestDay, profile.account.token);
     if (res.ok && res.id) WR.onPublicIds([res.id]);
     return res;
@@ -427,6 +427,17 @@
     $('#levels-sub').textContent = nu ? `Lv ${nu.L}: ${nu.u.icon} ${nu.u.text.replace(/^[^:]+: /, '')}` : 'All unlocked!';
     $('#hub-streak').textContent = (profile.streak && profile.streak.count) || 0;
     $('#hub-stars').textContent = profile.stats.stars || 0;
+    // Day 1: only cooking and serving. The shops open once the first day is done.
+    const day1 = !profile.stats.rounds && (profile.xp || 0) < WR.levelXp(2);
+    DAY1_LOCKED.forEach((go) => {
+      const a = $(`.area[data-go="${go}"]`);
+      a.classList.toggle('day1-lock', day1);
+      if (day1) {
+        a.querySelector('small').textContent = '🔒 After day 1';
+        const badge = a.querySelector('.area-badge');
+        if (badge) badge.textContent = '';
+      } else if (go === 'screen-shop') a.querySelector('small').textContent = 'Equipment & upgrades';
+    });
     $('#hub-tip').innerHTML = hubTip();
     $('#btn-open').classList.toggle('hint', !profile.tutorialDone);
     renderMissions($('#hub-missions'), null);
@@ -440,8 +451,11 @@
   }
 
   /** One suggestion for what to do next. */
+  const DAY1_LOCKED = ['screen-shop', 'screen-factory', 'screen-furniture', 'screen-house'];
+
   function hubTip() {
     if (!profile.tutorialDone) return '👆 Flip the sign to start your first day. <b>Mbok Darmi</b> will show you around!';
+    if (!profile.stats.rounds) return '👆 Flip the sign and serve as many customers as you can!';
     const soldOut = WR.SHELF.find((it) => profile.upgrades.owned[it.id] && !(profile.shelf[it.id] > 0));
     if (soldOut) return `🗄️ <b>${soldOut.name}</b> is sold out. Restock it at the <b>Shelf</b>!`;
     const canBuy = WR.PRODUCTS.find((p) => !profile.upgrades.owned[p.id] && lvl() >= p.level && profile.coins >= p.cost);
@@ -582,7 +596,14 @@
   // ---------------------------------------------------------------- confirm
   let confirmCb = null;
   let confirmNo = null;
-  function confirmBox(title, text, yesLabel, cb, noLabel, noCb) {
+  function confirmBox(title, text, yesLabel, cb, noLabel, noCb, typed) {
+    // typed: a word the player must type before "yes" works (e.g. RESET).
+    const input = $('#confirm-input');
+    input.hidden = !typed;
+    input.value = '';
+    input.placeholder = typed ? `Type ${typed}` : '';
+    confirmTyped = typed || null;
+    $('#btn-confirm-yes').disabled = !!typed;
     $('#confirm-title').textContent = title;
     $('#confirm-text').textContent = text;
     $('#btn-confirm-yes').textContent = yesLabel;
@@ -591,8 +612,10 @@
     $('#btn-confirm-yes').classList.toggle('btn-primary', !!noCb);
     confirmCb = cb;
     confirmNo = noCb || null;
-    show('screen-confirm');
+    if ($('#screen-confirm').classList.contains('hidden')) show('screen-confirm');
+    if (typed) setTimeout(() => input.focus(), 50);
   }
+  let confirmTyped = null;
 
   // ---------------------------------------------------------------- play
   let starting = false;
@@ -698,6 +721,7 @@
     // ---- results screen
     const record = r.served > prevBest && r.served > 0;
     $('#res-title').textContent = `Day ${dayPlayed} done!`;
+    lastScore = { served: r.served, coins: r.coins + raceBonus, day: dayPlayed };
     $$('#res-stars i').forEach((el, i) => {
       el.classList.remove('on');
       if (i < stars) setTimeout(() => { el.classList.add('on'); WR.audio.sfx.ready(); }, 450 + i * 380);
@@ -788,6 +812,32 @@
   function ordinal(n) {
     if (WR.i18n && WR.i18n.lang === 'id') return 'ke-' + n;
     return n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+  }
+
+  let lastScore = null;
+
+  /** Copy "I served X customers and earned Y coins" plus the game's link. */
+  function copyScore() {
+    if (!lastScore) return;
+    const line = WR.i18n ? WR.i18n.t(`I served ${lastScore.served} customers and earned ${lastScore.coins} coins on day ${lastScore.day} of Warung Rush! 🍜`)
+      : `I served ${lastScore.served} customers and earned ${lastScore.coins} coins on day ${lastScore.day} of Warung Rush! 🍜`;
+    const text = `${line} ${window.location.href}`;
+    const done = () => { WR.audio.sfx.click(); toast('Score copied! 📋', 'good'); };
+    const fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.remove();
+      if (ok) done(); else toast("Couldn't copy here — try a different browser", 'bad');
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
   }
 
   function showLevelUp(from, to) {
@@ -1260,7 +1310,12 @@
     $('#btn-res-board').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-board'); });
     $('#btn-res-home').addEventListener('click', () => { show('screen-hub'); if (!maybeDailyGift()) setTimeout(maybeHubTour, 300); });
     $('#hub-me').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-character'); });
-    $$('[data-go]').forEach((b) => b.addEventListener('click', () => { WR.audio.sfx.click(); show(b.dataset.go); }));
+    $$('[data-go]').forEach((b) => b.addEventListener('click', () => {
+      if (b.classList.contains('day1-lock')) { WR.audio.sfx.nope(); toast('Finish your first day to open this! 🔒', 'bad'); return; }
+      WR.audio.sfx.click();
+      show(b.dataset.go);
+    }));
+    $('#btn-res-copy').addEventListener('click', copyScore);
     $$('[data-back]').forEach((b) => b.addEventListener('click', back));
 
     // Character
@@ -1375,9 +1430,11 @@
     $('#btn-replay-tut').addEventListener('click', () => { profile.tutorialDone = false; saveProfile(); hideScreens(); play(); });
     $('#btn-clean-done').addEventListener('click', finishClean);
 
+    // Reset only wipes this device. It never calls the account API, so the online save stays.
     $('#btn-reset').addEventListener('click', () =>
-      confirmBox('Reset everything?', "Your coins, levels, house, upgrades and this device's scores will be deleted. You'll be logged out, and your online save stays: log in again to get it back.", 'Reset', async () => {
+      confirmBox('Reset everything?', "Your coins, levels, house, upgrades and this device's scores will be deleted. You'll be logged out, and your online save stays: log in again to get it back.", 'Reset', () => confirmBox('Type RESET to confirm', "This deletes this device's progress and can't be undone. Your online account and its save are not touched.", 'Delete my progress', async () => {
         clearTimeout(syncTimer);
+        profile.account = null; // stop any online save of the wiped warung
         await WR.db.clear('profile');
         await WR.db.clear('scores');
         const keep = { name: profile.name, character: profile.character, settings: profile.settings, account: null };
@@ -1386,13 +1443,23 @@
         await saveProfile();
         toast('Fresh start! Selamat berjualan 🍜');
         show('screen-hub');
-      })
+      }, null, null, 'RESET'))
     );
     $('#btn-confirm-no').addEventListener('click', () => { const cb = confirmNo; confirmNo = null; confirmCb = null; if (cb) cb(); else back(); });
-    $('#btn-confirm-yes').addEventListener('click', () => { const cb = confirmCb; confirmCb = null; if (cb) cb(); });
+    $('#btn-confirm-yes').addEventListener('click', () => {
+      if (confirmTyped && $('#confirm-input').value.trim().toUpperCase() !== confirmTyped) return;
+      const cb = confirmCb;
+      confirmCb = null;
+      if (cb) cb();
+    });
+    $('#confirm-input').addEventListener('input', (e) => { $('#btn-confirm-yes').disabled = e.target.value.trim().toUpperCase() !== confirmTyped; });
+    $('#confirm-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('#btn-confirm-yes').disabled) $('#btn-confirm-yes').click(); });
 
     document.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return;
+      // Typing a name, a dish or a password: no game shortcuts.
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === 'm') { setSound(!profile.settings.sound); return; }
       if (WR.Game.running) {

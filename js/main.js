@@ -740,7 +740,8 @@
     }
     if (made.length) notes.push(`🏭 Made overnight: ${made.join(' ')}`);
     const rs = r.stats || {};
-    if (rs.special || rs.merged) notes.push([rs.special ? `🎭 <b>${rs.special}</b> special customer${rs.special > 1 ? 's' : ''} served` : '', rs.merged ? `🍽️ <b>${rs.merged}</b> merged dish${rs.merged > 1 ? 'es' : ''} made` : ''].filter(Boolean).join(' · '));
+    if (rs.special) notes.push(`🎭 <b>${rs.special}</b> special customer${rs.special > 1 ? 's' : ''} served`);
+    if (rs.merged) notes.push(`🍽️ <b>${rs.merged}</b> merged dish${rs.merged > 1 ? 'es' : ''} made`);
     if (r.clean < 100) notes.push(`🧹 Your warung is ${r.clean}% clean — tidy up in <b>Clean up</b> or close for a deep clean`);
     const soldOut = WR.SHELF.filter((it) => profile.upgrades.owned[it.id] && !(profile.shelf[it.id] > 0));
     if (soldOut.length) notes.push(`🗄️ Sold out: ${soldOut.map((it) => it.emoji).join(' ')} — restock at the Shelf`);
@@ -785,6 +786,7 @@
   }
 
   function ordinal(n) {
+    if (WR.i18n && WR.i18n.lang === 'id') return 'ke-' + n;
     return n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
   }
 
@@ -1342,6 +1344,14 @@
     $('#btn-deep-clean').addEventListener('click', () => WR.Game.deepClean());
     $('#area-clean').addEventListener('click', startClean);
     $('#btn-arrange').addEventListener('click', startArrange);
+    // Language: English or Bahasa Indonesia (the page reloads in the new language).
+    const langNow = WR.i18n ? WR.i18n.lang : 'en';
+    $('#btn-lang').textContent = '🌐 ' + (langNow === 'id' ? 'Bahasa Indonesia' : 'English');
+    $('#btn-lang').addEventListener('click', () => { saveProfile(); WR.i18n.set(langNow === 'id' ? 'en' : 'id'); });
+    $$('.lang-btn').forEach((b) => {
+      b.classList.toggle('on', b.dataset.lang === langNow);
+      b.addEventListener('click', () => { if (b.dataset.lang !== langNow) { saveProfile(); WR.i18n.set(b.dataset.lang); } });
+    });
     $('#lu-list').addEventListener('click', (e) => {
       const b = e.target.closest('[data-lu-go]');
       if (!b) return;

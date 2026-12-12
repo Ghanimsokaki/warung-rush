@@ -171,6 +171,7 @@
         <div class="hub-settings">
           <button class="chip-btn" id="btn-account" title="Log in to join the public leaderboard and save online">🔐 Log in</button>
           <button class="chip-btn" id="btn-calm" title="Fewer moving and flashing effects">🌙 Calm effects</button>
+          <button class="chip-btn" id="btn-lang" title="Choose your language" data-noi18n>🌐 English</button>
         </div>
         <button class="link-btn" id="btn-reset">Reset progress</button>
       </div>
@@ -180,6 +181,13 @@
     <section class="screen hidden" id="screen-character">
       <div class="card char-card">
         <h2>🧑‍🍳 Your character</h2>
+        <div class="lang-row">
+          <span class="pick-label">🌐 Language</span>
+          <div class="lang-pick" data-noi18n>
+            <button class="pick lang-btn" data-lang="en">🇬🇧 English</button>
+            <button class="pick lang-btn" data-lang="id">🇮🇩 Bahasa Indonesia</button>
+          </div>
+        </div>
         <div class="char-preview">
           <div class="chef big" id="char-preview">
             <div class="chef-hold"></div>
@@ -478,6 +486,8 @@
     </section>
   </div>
 
+  <script src="js/i18n-id.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/config.js"></script>
   <script src="js/data.js"></script>
   <script src="js/meta.js"></script>

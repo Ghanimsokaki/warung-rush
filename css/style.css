@@ -1627,3 +1627,9 @@ body.decorating .decor-bar { transform: translate(-50%, 0); visibility: visible;
 @media (max-width: 760px) {
   .coach.tipbox.at-top { top: 96px; }
 }
+
+/* ============ v6: language ============ */
+.lang-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; }
+.lang-row .pick-label { margin: 0; }
+.lang-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.pick.lang-btn { aspect-ratio: auto; width: auto; height: auto; padding: 6px 12px; font-size: 14px; font-weight: 800; border-radius: 12px; }

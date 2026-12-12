@@ -3,8 +3,10 @@
 A fast, 90-second shop-rush game set at an Indonesian night market. Run your own
 *warung* (street-food stall): cook, serve the queue before they lose patience,
 chain combos, survive **Rush Hour**, then spend your coins on new equipment and
-upgrades. Your score is **how many customers you serve in one round**, posted
-under your name on a public leaderboard.
+upgrades. Your score is **how many customers you serve in one round**. Make an
+account and your best day goes on the public leaderboard, one spot per player.
+
+Play in **English or Bahasa Indonesia** (🌐 on the character screen or in the warung menu).
 
 ## Play
 
@@ -26,14 +28,16 @@ on-device board).
 
 | Area | What you do there |
 |---|---|
-| 🖥️ **Computer** | Buy kitchen equipment (each one lets you cook a new product), faster cooking, secret recipes and shop upgrades |
+| 🖥️ **Computer** | Buy kitchen equipment (each one lets you cook a new product), faster cooking, secret recipes and shop upgrades. The kitchen fits 8 stoves: switch food ✅ on or ⬜ off the menu here |
 | 🗄️ **Shelf** | Ready-made goods (kerupuk, Teh Kotak, bananas, bread, sweets, ice cream). They **sell out**: buy 📦 cargo crates to restock. Unsold stock stays for the next day |
-| 🏭 **Factory** | Design **your own product** (name, look, style) with its own cooking station, and build production lines that make shelf goods for free every night |
+| 🏭 **Factory** | Invent **up to 6 dishes of your own** (name, emoji, style: quick snack, hearty meal or party batch). Each new kitchen slot opens at level 6, 9, 12, 16, 20 and 25. From level 13, build production lines that make shelf goods for free every night |
+| 🛋️ **Furniture** (Toko Perabot) | Buy **decor** (plants, lanterns, a sofa, an aquarium, a disco ball… each adds *cozy* points: +1 % customer patience per point, up to 30 %) and **kitchen tools** (big kettle, chef knife, service bell, rice cooker…, each with its own bonus). Tap **🛠️ Arrange** to drag everything anywhere in your warung, move it again, or put it away. Things only work while they're placed |
 | 🏠 **House** | Move from a tent to a sultan's palace. Each house adds +6% coins to every sale and shows on the leaderboard |
 | 🧹 **Clean up** | Sweep away trash and spills left from the last day. A dirty warung makes customers impatient and they tip less |
 | 🧑‍🍳 **Character** | Your name, face, apron color and hat. You see the warung from above: your character walks around the floor, cooks, carries food and sweeps |
 | ⭐ **Levels** | 30 levels. Every customer served is 1 XP, and each level unlocks something (see the level road in-game) |
-| 🏆 **Leaderboard** | Public and this-device boards, ranked by customers served in one day |
+| 🏆 **Leaderboard** | Public and this-device boards, ranked by customers served in one day. The public board keeps each player's best day only |
+| 🔐 **Account** | Name + password. Gets you your spot on the public board and saves your warung online after every day, so you can log in on another device and keep playing |
 
 **During a day:**
 
@@ -59,6 +63,12 @@ also pauses when you switch tabs. `M` mutes.
 serving, shelf goods, cargo, cleaning, closing and the race while the clock waits. You can skip it or replay it
 from *How to play*.
 
+After that she keeps helping: a **tour of the warung** after your first day, a short explanation the **first time you
+open each area**, and a tip (the game pauses) the first time something new happens during a day: a VIP, a special
+customer, Tante Borong, an event, the Meja Racik, rush hour, a sold-out shelf, a customer walking out. On level up,
+every unlock says how to use it, with a **Go ➜** button that takes you there. *How to play → Show all tips again*
+brings them all back.
+
 **Coming back:**
 
 | | |
@@ -77,37 +87,47 @@ All progress lives in the browser's IndexedDB (`warung-rush` database):
 
 | Store | What's in it |
 |---|---|
-| `profile` | Name, character, coins, day, XP and level, house, upgrades, shelf stock, factory, your product, dirt, missions, daily streak, tutorial progress, lifetime stats, settings |
+| `profile` | Name, character, coins, day, XP and level, house, upgrades, shelf stock, factory, your own dishes and menu, furniture and where it stands, dirt, missions, daily streak, tutorial and tips seen, lifetime stats, settings, your login (if any) |
 | `scores` | Every round played on this device (the "This device" leaderboard) |
 | `cache` | Last copy of the public leaderboard (shown when offline) and any rounds waiting to be uploaded |
 
-If a score can't reach the server, it's queued and uploaded the next time the game can.
+If a score can't reach the server, it's queued and uploaded the next time the game can. The language choice is
+kept in `localStorage` (`wr-lang`).
 
-## Public leaderboard
+## Accounts and the public leaderboard
 
-There are two ways to host it. Both use the same rules (`lib/scores-core.js`):
-names are cleaned (max 16 characters, no control characters or HTML), values are
-range-checked, and each IP can submit once every 10 seconds.
+There are two ways to host it. Both use the same code (`lib/api-core.js`, rules in `lib/scores-core.js`).
 
+- `POST /api/account` with `{ action: "signup" | "login", name, password }` returns a login token. Names are
+  3–16 letters/numbers and unique (case-insensitive); passwords need 6+ characters and are stored as salted
+  scrypt hashes. With the token (`Authorization: Bearer …`): `{ action: "save", save }` stores the warung online,
+  `GET /api/account` loads it, `{ action: "password", password, newPassword }` changes the password. Sign-ups and
+  logins are rate limited.
 - `GET /api/scores` returns the top 50.
-- `POST /api/scores` with `{ name, served, coins, combo, day, level, house, face }` returns your rank.
+- `POST /api/scores` (with the token) and `{ served, coins, combo, day, level, house, face }` submits a day. The
+  name comes from the account, and only each account's **best** day is kept, so nobody appears twice. Values
+  are range-checked, and each account can submit once every 10 seconds.
+
+Login tokens are signed with `AUTH_SECRET` if set; otherwise with a key derived from the storage token (Vercel)
+or a random key saved in `data/secret.key` (Node).
 
 ### Deploy on Vercel
 
 1. Import the repository in Vercel. No framework and no build command are needed: the game is static, and
    `api/scores.js` becomes a serverless function.
 2. In the project, open **Storage** and create a **Blob** store connected to the project. That sets
-   `BLOB_READ_WRITE_TOKEN`. Each score is one small blob under `warung-rush/scores/`; the best 200 are kept.
+   `BLOB_READ_WRITE_TOKEN`. Each board entry is one small blob under `warung-rush/board/` (best 200 kept), and
+   each account one blob under `warung-rush/users/`.
 3. Redeploy. Until storage is connected, the API answers 503 and the game shows the on-device board instead.
 
 Upstash Redis works too (from the Marketplace: `KV_REST_API_URL` / `KV_REST_API_TOKEN`, or
 `UPSTASH_REDIS_REST_URL` / `_TOKEN`). When both are set, Redis is used. `LEADERBOARD_KEY` changes the Redis key
-(default `warung-rush:scores`).
+prefix (default `warung-rush`).
 
 ### Self-host with Node
 
-`npm start` serves the game and the API. Scores are saved to `data/leaderboard.json`. Settings
-(environment variables): `PORT` (default `8080`), `HOST`, `DATA_FILE`, and `TRUST_PROXY=1` when running
+`npm start` serves the game and the API. Accounts and scores are saved to `data/leaderboard.json`. Settings
+(environment variables): `PORT` (default `8080`), `HOST`, `DATA_FILE`, `AUTH_SECRET`, and `TRUST_PROXY=1` when running
 behind a reverse proxy so rate limiting uses `X-Forwarded-For`.
 
 ### Other hosts
@@ -124,18 +144,26 @@ board off.
 ```
 index.html          screens and layout
 css/style.css       all styling and animation
+js/i18n.js          language setting: swaps English text for the chosen language as the page changes
+js/i18n-id.js       Bahasa Indonesia dictionary (English text → Indonesian; {} marks a changing part)
 js/config.js        leaderboard URL
-js/data.js          products, shelf goods, upgrades, events, houses, levels, balancing
+js/data.js          products, shelf goods, upgrades, events, houses, levels, own dishes, furniture, balancing
 js/db.js            IndexedDB wrapper (memory fallback in private modes)
 js/audio.js         synthesized sound effects and music (Web Audio, no files)
-js/leaderboard.js   local + public leaderboard, offline queue
+js/leaderboard.js   local + public leaderboard, offline queue, account requests
+js/coach.js         Mbok Darmi's tips: tours, first-visit and first-time explanations
+js/decor.js         furniture in the warung and the drag-and-drop Arrange mode
 js/game.js          the 90-second day: customers, stations, shelf, cargo, race, events, character, dirt, tutorial
 js/meta.js          stars, missions, lucky box, daily streak
 js/main.js          profile, hub and areas, levels, results, input
 assets/market.svg   night-market backdrop
-api/scores.js       Vercel serverless leaderboard (Vercel Blob or Upstash Redis)
-lib/scores-core.js  shared validation and ranking
-server.js           Node static server + leaderboard API (JSON file)
+api/scores.js       Vercel function: leaderboard
+api/account.js      Vercel function: sign up, log in, online save
+lib/api-core.js     accounts, tokens and leaderboard logic shared by both hosts
+lib/stores.js       storage: JSON file, Upstash Redis or Vercel Blob
+lib/vercel-http.js  request handling for the Vercel functions
+lib/scores-core.js  score validation and ranking
+server.js           Node static server + API (JSON file)
 vercel.json         Vercel settings
 test/               API tests (npm test)
 ```

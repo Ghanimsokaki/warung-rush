@@ -23,6 +23,7 @@
         <div class="pill" title="Day"><span class="pill-label">Day</span><b id="hud-day">1</b></div>
         <div class="pill pill-served" title="Customers served this round"><span>👥</span><b id="hud-served">0</b></div>
         <div class="pill pill-coins" id="hud-coins-pill" title="Your coins (cargo is paid from this)"><span>🪙</span><b id="hud-coins">0</b></div>
+        <div class="pill pill-clean" id="hud-clean" title="Cleanliness: dirty shops make customers impatient and tip less"><span>✨</span><b id="hud-clean-n">100%</b></div>
       </div>
       <div class="timer" id="timer">
         <div class="timer-fill" id="timer-fill"></div>
@@ -31,6 +32,7 @@
       <div class="hud-right">
         <div class="event-chip" id="event-chip"></div>
         <div class="combo" id="hud-combo"><span>COMBO</span><b id="hud-combo-n">x0</b></div>
+        <button class="icon-btn sign-btn" id="btn-toggle-shop" title="Close / open the warung (C)" aria-label="Close or open the warung">🪧</button>
         <button class="icon-btn" id="btn-mute" title="Sound (M)" aria-label="Toggle sound">🔊</button>
         <button class="icon-btn" id="btn-pause" title="Pause (Esc)" aria-label="Pause">⏸</button>
       </div>
@@ -43,11 +45,36 @@
     </div>
 
     <!-- The stall -->
-    <main class="stall" id="stall">
-      <div class="awning"></div>
-      <div class="sign"><span class="sign-small">WARUNG</span><span class="sign-name" id="sign-name">RUSH</span></div>
-      <section class="street" id="seats" aria-label="Customers"></section>
-      <div class="counter">
+    <main class="stall topdown" id="stall">
+      <section class="street" aria-label="Street and customers">
+        <div class="road" aria-hidden="true">
+          <span class="car lane-a" style="--d:9s;--delay:-2s">🚗</span>
+          <span class="car lane-a" style="--d:13s;--delay:-8s">🛺</span>
+          <span class="car lane-b" style="--d:7s;--delay:-1s">🛵</span>
+          <span class="car lane-b" style="--d:11s;--delay:-6s">🚕</span>
+          <span class="car lane-a" style="--d:16s;--delay:-12s">🚌</span>
+        </div>
+        <div class="sign"><span class="sign-small">WARUNG</span><span class="sign-name" id="sign-name">RUSH</span><span class="sign-state" id="sign-state">BUKA</span></div>
+        <div class="seats" id="seats" aria-label="Customers"></div>
+        <div class="closed-panel" id="closed-panel">
+          <b>🪧 TUTUP sebentar</b>
+          <small>No new customers while closed. Cargo arrives instantly, and you can clean up. The clock keeps running!</small>
+          <div class="cp-row">
+            <button class="btn btn-teal" id="btn-deep-clean">🧹 Deep clean</button>
+            <button class="btn btn-primary" id="btn-reopen">▶ Buka lagi</button>
+          </div>
+        </div>
+      </section>
+      <div class="canopy" aria-hidden="true"></div>
+      <div class="floor" id="floor">
+        <div class="counter" id="counter">
+          <span class="counter-deco" style="left:4%">🧂</span>
+          <span class="counter-deco" style="left:12%">🌶️</span>
+          <span class="counter-deco" style="right:12%">🧻</span>
+          <span class="counter-deco" style="right:4%">🫙</span>
+        </div>
+        <section class="kitchen" id="stations" aria-label="Kitchen stations"></section>
+        <section class="shelf" id="shelf" aria-label="Shelf goods"></section>
         <div class="chef" id="chef" aria-hidden="true">
           <div class="chef-hold"></div>
           <div class="chef-hat"></div>
@@ -56,9 +83,13 @@
           <div class="chef-name">You</div>
         </div>
       </div>
-      <section class="shelf" id="shelf" aria-label="Shelf goods"></section>
-      <section class="kitchen" id="stations" aria-label="Kitchen stations"></section>
     </main>
+
+    <div class="clean-bar" id="clean-bar">
+      <span>🧹 Tap trash &amp; spills to clean</span>
+      <b id="clean-pct">✨ 100%</b>
+      <button class="btn btn-primary" id="btn-clean-done">✔ Done</button>
+    </div>
 
     <div class="rush-banner" id="rush-banner">🔥 RUSH HOUR! 🔥<small>Customers pay x1.5</small></div>
     <div class="rush-banner event-banner" id="event-banner"></div>
@@ -102,6 +133,7 @@
           <button class="area" data-go="screen-shelf"><span class="area-e">🗄️</span><b>Shelf</b><small>Stock &amp; cargo</small><span class="area-badge warn" id="badge-shelf"></span></button>
           <button class="area" data-go="screen-factory"><span class="area-e">🏭</span><b>Factory</b><small id="factory-sub">Make your own product</small><span class="area-badge" id="badge-factory"></span></button>
           <button class="area" data-go="screen-house"><span class="area-e" id="area-house">⛺</span><b>House</b><small id="house-sub">Your home</small><span class="area-badge" id="badge-house"></span></button>
+          <button class="area" id="area-clean"><span class="area-e">🧹</span><b>Clean up</b><small id="clean-sub">Sparkling clean</small><span class="area-badge warn" id="badge-clean"></span></button>
           <button class="area" data-go="screen-character"><span class="area-e">🧑‍🍳</span><b>Character</b><small>Look &amp; name</small></button>
           <button class="area" data-go="screen-levels"><span class="area-e">⭐</span><b>Levels</b><small id="levels-sub">Next unlock</small></button>
           <button class="area" data-go="screen-board"><span class="area-e">🏆</span><b>Leaderboard</b><small>Public &amp; device</small></button>
@@ -231,12 +263,14 @@
           <li><span class="big-e">👆</span><div><b>Tap a station</b> to cook. Keep tapping while it cooks to <b>stir</b> and finish faster.</div></li>
           <li><span class="big-e">🍽</span><div><b>Tap the tray</b> under a station (or tap a <b>customer</b>) to hand food over. The most impatient customer is served first.</div></li>
           <li><span class="big-e">🗄️</span><div><b>Shelf goods</b> are ready to sell but run out. Tap <b>📦</b> to order a cargo crate; the 🚚 truck brings it in a few seconds.</div></li>
+          <li><span class="big-e">🪧</span><div>Tap <b>🪧</b> (or <kbd>C</kbd>) to <b>close</b> for a moment: no new customers, cargo arrives instantly and you can deep clean. Then open again. The clock keeps running!</div></li>
+          <li><span class="big-e">🧹</span><div>Customers leave <b>trash</b> and cooking makes spills. A dirty warung makes customers impatient and they tip less. <b>Tap trash</b> to clean it.</div></li>
           <li><span class="big-e">🏁</span><div>Every day is a <b>race</b> against rival warungs, your best day 👻 and the public #1 🏆. Finish on the podium for bonus coins and XP.</div></li>
           <li><span class="big-e">⏱</span><div>The last 20 seconds are <b>RUSH HOUR</b>: more customers, and they pay x1.5. Watch for random <b>events</b> too!</div></li>
           <li><span class="big-e">🔥</span><div>Serve customers back to back for a <b>combo</b>. If someone walks out, the combo resets. 👑 <b>VIPs</b> pay x2.5.</div></li>
           <li><span class="big-e">⭐</span><div>Level up to 30 to unlock new food, goods, upgrades, events, houses and hats.</div></li>
         </ol>
-        <div class="keys"><b>Keyboard:</b> <kbd>1</kbd>–<kbd>8</kbd> cook · <kbd>Q</kbd>–<kbd>I</kbd> serve food · <kbd>A</kbd>–<kbd>H</kbd> serve shelf goods · <kbd>Shift</kbd>+<kbd>A</kbd>–<kbd>H</kbd> order cargo · <kbd>Space</kbd> serve the most urgent customer · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
+        <div class="keys"><b>Keyboard:</b> <kbd>1</kbd>–<kbd>8</kbd> cook · <kbd>Q</kbd>–<kbd>I</kbd> serve food · <kbd>A</kbd>–<kbd>H</kbd> serve shelf goods · <kbd>Shift</kbd>+<kbd>A</kbd>–<kbd>H</kbd> order cargo · <kbd>Space</kbd> serve the most urgent customer · <kbd>C</kbd> close/open · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
         <button class="btn btn-primary" data-back>Got it!</button>
       </div>
     </section>

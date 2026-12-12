@@ -10,6 +10,9 @@
   let lastTs = 0;
   let hooks = {};
   let uid = 0;
+  const MAX_DIRT = 14;
+  const CLEAN_STEP = 7;           // each mess costs 7% cleanliness
+  const DEEP_CLEAN_SECONDS = 4;
 
   // ---------------------------------------------------------------- setup
   // Rivals you race against every day. Their pace scales with your own best so the race stays close.
@@ -65,6 +68,9 @@
     }));
     const seats = 3 + (g.seats || 0);
     return {
+      closed: false,
+      deepClean: 0,
+      dirt: (profile.dirt || []).slice(0, MAX_DIRT).map((d) => ({ ...d, id: ++uid })),
       bank: profile.coins,
       race: buildRace(profile, raceInfo),
       payMult: (1 + WR.HOUSE_BONUS * (profile.house || 0)) * (1 + WR.reputationBonus(profile.level || 1)),
@@ -143,6 +149,7 @@
     const wrap = $('#shelf');
     wrap.innerHTML = '';
     wrap.classList.toggle('hidden', !S.shelf.length);
+    wrap.style.setProperty('--shcols', S.shelf.length > 3 ? 2 : 1);
     S.shelf.forEach((sh, i) => {
       const el = document.createElement('div');
       el.className = 'shelf-item';
@@ -181,8 +188,14 @@
     if (sh.ready >= sh.cap) { bump(sh.el, 'Shelf is full'); WR.audio.sfx.full(); return; }
     if (wallet() < sh.crate) { bump(sh.el, `Need 🪙${sh.crate}`); WR.audio.sfx.nope(); return; }
     S.spent += sh.crate;
-    sh.truck = sh.truckDur;
     WR.audio.sfx.truck();
+    chefGo(sh.el, 'cook');
+    if (S.closed) {
+      floatText(sh.ui.cargo, `-${sh.crate}`, 'spend', '📦 unloaded');
+      deliverCargo(sh);
+      return;
+    }
+    sh.truck = sh.truckDur;
     floatText(sh.ui.cargo, `-${sh.crate}`, 'spend', '🚚 ordered');
   }
 
@@ -288,7 +301,8 @@
     document.body.dataset.event = def.id;
     WR.audio.sfx.event();
     if (def.id === 'blogger') S.bloggerLeft = 3;
-    if (def.id === 'bus') { let n = 0; while (spawnCustomer(true)) n++; }
+    if (def.id === 'bus' && !S.closed) { while (spawnCustomer(true)); }
+    if (def.id === 'bus' && S.closed) floatText($('#seats'), '🚌 The bus drove past — you were closed!', 'bad');
     if (def.id === 'cat') {
       const victims = [...S.stations].filter((st) => st.ready > 0).sort((a, b) => b.ready - a.ready).slice(0, 2);
       victims.forEach((st) => { st.ready--; floatText(st.el, `🐈 stole ${st.p.emoji}`, 'bad'); });
@@ -310,27 +324,201 @@
     el.querySelector('.chef-hat').textContent = ch.hat || '';
     el.style.setProperty('--apron', ch.apron || '#e63946');
     el.querySelector('.chef-name').textContent = (S.race.racers[0].name || 'You').slice(0, 12);
-    el.style.left = '50%';
-    el.classList.remove('carry', 'cook-pose');
+    el.classList.remove('carry', 'cook-pose', 'sweep');
+    chefHome(true);
+  }
+
+  /** Where the chef stands by default: the aisle between counter and stoves. */
+  function aisleY() {
+    const floor = $('#floor').getBoundingClientRect();
+    const counter = $('#counter').getBoundingClientRect();
+    const kitchen = $('#stations').getBoundingClientRect();
+    return (counter.bottom + kitchen.top) / 2 - floor.top;
+  }
+
+  function chefHome(instant) {
+    const el = $('#chef');
+    const floor = $('#floor').getBoundingClientRect();
+    if (instant) el.classList.add('no-walk');
+    placeChef(floor.width * 0.42, aisleY());
+    if (instant) { void el.offsetWidth; el.classList.remove('no-walk'); }
+  }
+
+  function placeChef(x, y) {
+    const el = $('#chef');
+    const prev = parseFloat(el.dataset.x);
+    if (!isNaN(prev) && Math.abs(x - prev) > 2) el.classList.toggle('flip', x < prev);
+    el.dataset.x = x;
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
   }
 
   let chefTimer = 0;
+  let homeTimer = 0;
+  /** Walk the chef (top-down, in 2D) to an element and play a little pose. */
   function chefGo(target, mode, emoji) {
     const el = $('#chef');
-    const stall = $('#stall').getBoundingClientRect();
+    const floor = $('#floor').getBoundingClientRect();
     const r = target.getBoundingClientRect();
-    const x = r.left + r.width / 2 - stall.left;
-    el.style.left = clamp(x, 30, stall.width - 30) + 'px';
-    el.classList.toggle('flip', x < parseFloat(el.dataset.x || x));
-    el.dataset.x = x;
-    el.classList.remove('carry', 'cook-pose');
+    let x = r.left + r.width / 2 - floor.left;
+    let y = r.top + r.height / 2 - floor.top;
+    const ay = aisleY();
+    if (mode === 'sweep') {
+      // Walks right up to the mess, even out on the pavement.
+      y += 10;
+    } else if (target.closest && target.closest('#shelf') && floor.width > 760) {
+      x = r.left - floor.left - 22; // stand beside the crates
+    } else {
+      y = ay; // serve over the counter / cook at the stove from the aisle
+    }
+    placeChef(clamp(x, 24, floor.width - 24), y);
+    el.classList.remove('carry', 'cook-pose', 'sweep');
     void el.offsetWidth;
     if (mode === 'carry') {
       el.querySelector('.chef-hold').textContent = emoji;
       el.classList.add('carry');
     } else if (mode === 'cook') el.classList.add('cook-pose');
+    else if (mode === 'sweep') {
+      el.querySelector('.chef-hold').textContent = '🧹';
+      el.classList.add('sweep', 'carry');
+    }
     clearTimeout(chefTimer);
-    chefTimer = setTimeout(() => el.classList.remove('carry', 'cook-pose'), 600);
+    chefTimer = setTimeout(() => el.classList.remove('carry', 'cook-pose', 'sweep'), mode === 'sweep' ? 700 : 600);
+    // Off the floor? Come back to the aisle after a moment.
+    clearTimeout(homeTimer);
+    if (mode === 'sweep') homeTimer = setTimeout(() => { if (S && !S.deepClean) chefHome(); }, 1600);
+  }
+
+  // ---------------------------------------------------------------- dirt & cleaning
+  const TRASH = ['🥤', '🍢', '🧻', '📰', '🍂', '🥡', '🍌'];
+  function cleanliness() {
+    if (!S) return 100;
+    return clamp(100 - CLEAN_STEP * S.dirt.length, 0, 100);
+  }
+  const cleanFrac = () => cleanliness() / 100;
+
+  function addDirt(zone, near) {
+    if (!S || S.dirt.length >= MAX_DIRT) return;
+    let d;
+    if (zone === 'street') {
+      // Between the stools, on the pavement in front of the counter.
+      const n = S.seats.length;
+      const i = near != null ? near : Math.floor(Math.random() * n);
+      const edge = (i + (Math.random() < 0.5 ? 0 : 1)) / n;
+      const x = clamp(edge * 100 + rand(-6, 6), 4, 96);
+      const puddle = Math.random() < 0.3;
+      d = { zone, x, y: rand(70, 92), kind: puddle ? 'puddle' : 'trash', e: puddle ? '' : pick(TRASH), hp: puddle ? 2 : 1, r: Math.round(rand(-40, 40)) };
+    } else {
+      d = { zone: 'counter', x: rand(18, 82), y: rand(25, 75), kind: 'spill', e: '', hp: 1, r: Math.round(rand(0, 360)) };
+    }
+    d.id = ++uid;
+    S.dirt.push(d);
+    drawDirt(d, true);
+  }
+
+  function drawDirt(d, fresh) {
+    const host = d.zone === 'street' ? $('#seats').parentElement : $('#counter');
+    const el = document.createElement('button');
+    el.className = `dirt ${d.kind}` + (fresh ? ' fresh' : '') + (d.hp < 2 && d.kind === 'puddle' ? ' half' : '');
+    el.setAttribute('aria-label', 'Clean this');
+    el.style.left = d.x + '%';
+    el.style.top = d.y + '%';
+    el.style.setProperty('--r', d.r + 'deg');
+    el.textContent = d.e;
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); cleanSpot(d); });
+    d.el = el;
+    host.appendChild(el);
+  }
+
+  function renderDirt() {
+    document.querySelectorAll('.dirt').forEach((el) => el.remove());
+    for (const d of S.dirt) drawDirt(d, false);
+  }
+
+  function canClean() {
+    return !!S && !S.paused && !S.deepClean && (S.phase === 'playing' || S.phase === 'clean');
+  }
+
+  function cleanSpot(d) {
+    if (!canClean() || !d.el) return;
+    chefGo(d.el, 'sweep');
+    WR.audio.sfx.sweep();
+    d.hp--;
+    if (d.hp > 0) {
+      d.el.classList.add('half');
+      floatText(d.el, 'Scrub!', 'info');
+      return;
+    }
+    const el = d.el;
+    d.el = null;
+    S.dirt = S.dirt.filter((x) => x !== d);
+    el.classList.add('cleaned');
+    setTimeout(() => el.remove(), 400);
+    floatText(el, '✨', 'clean');
+    if (!S.dirt.length) {
+      floatText($('#hud-clean'), 'Sparkling!', 'clean');
+      WR.audio.sfx.ready();
+    }
+    if (hooks.onClean) hooks.onClean(cleanliness());
+  }
+
+  /** While closed: a full scrub that takes a few seconds of the day. */
+  function startDeepClean() {
+    if (!S || !S.closed || S.deepClean || S.paused) return;
+    if (!S.dirt.length) { bump($('#btn-deep-clean'), 'Already sparkling ✨'); return; }
+    S.deepClean = DEEP_CLEAN_SECONDS;
+    S.deepTick = 0;
+    $('#btn-deep-clean').disabled = true;
+    WR.audio.sfx.sweep();
+  }
+
+  function updateDeepClean(dt) {
+    S.deepClean = Math.max(0, S.deepClean - dt);
+    S.deepTick -= dt;
+    const left = S.dirt.filter((d) => d.el);
+    if (S.deepTick <= 0 && left.length) {
+      // Sweep spots one after another.
+      S.deepTick = DEEP_CLEAN_SECONDS / Math.max(1, left.length + 1);
+      const d = left[0];
+      chefGo(d.el, 'sweep');
+      WR.audio.sfx.sweep();
+      const el = d.el;
+      d.el = null;
+      S.dirt = S.dirt.filter((x) => x !== d);
+      el.classList.add('cleaned');
+      setTimeout(() => el.remove(), 400);
+    }
+    $('#btn-deep-clean').textContent = `🧹 Cleaning… ${Math.ceil(S.deepClean)}s`;
+    if (S.deepClean <= 0) {
+      S.dirt.forEach((d) => d.el && d.el.remove());
+      S.dirt = [];
+      $('#btn-deep-clean').disabled = false;
+      $('#btn-deep-clean').textContent = '🧹 Deep clean';
+      floatText($('#hud-clean'), 'Sparkling!', 'clean');
+      WR.audio.sfx.ready();
+      chefHome();
+    }
+  }
+
+  // ---------------------------------------------------------------- open / closed sign
+  function setClosed(closed) {
+    if (!S || S.phase !== 'playing' || S.paused || S.closed === closed) return;
+    if (!closed && S.deepClean) { bump($('#btn-reopen'), 'Finish cleaning first'); return; }
+    S.closed = closed;
+    document.body.classList.toggle('shop-closed', closed);
+    $('#sign-state').textContent = closed ? 'TUTUP' : 'BUKA';
+    $('#btn-toggle-shop').classList.toggle('on', closed);
+    WR.audio.sfx[closed ? 'close' : 'buy']();
+    if (closed) {
+      // Delivery trucks can park right at the front: everything on the way arrives now.
+      S.shelf.forEach((sh) => { if (sh.truck > 0) deliverCargo(sh); });
+      floatText($('#closed-panel'), 'Closed for a moment', 'info', 'Restock & clean!');
+      WR.audio.setTempo(0.8);
+    } else {
+      S.spawnT = 0.6;
+      floatText($('#seats'), 'Buka lagi!', 'race');
+      WR.audio.setTempo(S.rush ? 1.35 : 1);
+    }
   }
 
   function renderSeats() {
@@ -380,7 +568,7 @@
     const order = orderFor();
     const items = order.reduce((n, l) => n + l.qty, 0);
     const vip = S.elapsed > 8 && Math.random() < 0.07;
-    const patience = (14 + items * 3.2) * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1);
+    const patience = (14 + items * 3.2) * S.patienceMult * (vip ? 0.75 : 1) * (S.rush ? 0.9 : 1) * (eventOn('rain') ? 1.3 : 1) * (0.6 + 0.4 * cleanFrac());
     const [face, kind] = pick(WR.FACES);
     const name = pick(WR.CUSTOMER_NAMES[kind]);
     const c = {
@@ -483,7 +671,7 @@
     c.done = true;
     const frac = clamp(c.patience / c.max, 0, 1);
     const base = c.order.reduce((sum, l) => sum + S.byId[l.pid].price * l.qty, 0);
-    const tip = base * 0.6 * frac * S.tipMult;
+    const tip = base * 0.6 * frac * S.tipMult * cleanFrac();
     S.combo++;
     S.bestCombo = Math.max(S.bestCombo, S.combo);
     const comboMult = 1 + Math.min(S.combo, 25) * 0.04;
@@ -522,6 +710,10 @@
     seat.freeAt = S.elapsed + (how === 'happy' ? 0.5 : 0.9);
     c.el.classList.add('leave-' + how);
     setTimeout(() => c.el.remove(), 650);
+    if (Math.random() < (how === 'happy' ? 0.38 : 0.75)) {
+      const i = S.seats.indexOf(seat);
+      setTimeout(() => { if (S && S.phase === 'playing') addDirt('street', i); }, 500);
+    }
     // A free seat after a long wait: let the next customer in quickly.
     if (S.spawnT > 1.2) S.spawnT = rand(0.5, 1.2);
   }
@@ -552,6 +744,7 @@
     st.progress = 0;
     st.ready = Math.min(st.cap, st.ready + st.p.batch);
     WR.audio.sfx.ready();
+    if (Math.random() < 0.08) addDirt('counter');
     st.el.classList.remove('done-pop');
     void st.el.offsetWidth;
     st.el.classList.add('done-pop');
@@ -624,8 +817,12 @@
       }
     }
 
+    if (S.deepClean) updateDeepClean(dt);
+
     S.spawnT -= dt;
-    if (S.spawnT <= 0) {
+    if (S.closed) {
+      S.spawnT = Math.max(S.spawnT, 0.6);
+    } else if (S.spawnT <= 0) {
       if (spawnCustomer()) {
         const progress = S.elapsed / WR.CONFIG.roundSeconds;
         const base = 2.9 - 1.2 * progress; // 2.9s -> 1.7s over the round
@@ -667,6 +864,7 @@
     setText($('#hud-combo-n'), v, 'combo', 'x' + S.combo);
     $('#hud-combo').classList.toggle('hot', S.combo >= 5);
     $('#hud-combo').classList.toggle('on', S.combo >= 2);
+    renderClean();
 
     for (const st of S.stations) {
       const sv = st.view;
@@ -730,13 +928,26 @@
     }
   }
 
+  function renderClean() {
+    const pct = Math.round(cleanliness());
+    const v = S.view;
+    if (v.clean === pct) return;
+    v.clean = pct;
+    $('#hud-clean-n').textContent = pct + '%';
+    $('#clean-pct').textContent = '✨ ' + pct + '%';
+    const lvl = pct >= 80 ? 'good' : pct >= 50 ? 'meh' : 'bad';
+    $('#hud-clean').dataset.level = lvl;
+    $('#stall').dataset.dirty = lvl;
+  }
+
   function loop(ts) {
     if (!S) return;
     const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
     lastTs = ts;
     if (S.phase === 'playing' && !S.paused) update(dt);
+    else if (S.phase === 'clean' && S.deepClean) updateDeepClean(dt);
     if (S) render();
-    if (S && S.phase !== 'over') rafId = requestAnimationFrame(loop);
+    if (S && S.phase !== 'over' && S.phase !== 'idle') rafId = requestAnimationFrame(loop);
   }
 
   // ---------------------------------------------------------------- fx
@@ -845,12 +1056,26 @@
     next();
   }
 
+  function saveDirt() {
+    return S.dirt.map(({ zone, x, y, kind, e, hp, r }) => ({ zone, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, kind, e, hp, r }));
+  }
+
+  function resetStallUi() {
+    document.body.classList.remove('rush', 'shop-closed', 'cleaning');
+    $('#sign-state').textContent = 'BUKA';
+    $('#btn-toggle-shop').classList.remove('on');
+  }
+
   function endRound() {
     S.phase = 'over';
     WR.audio.stopMusic();
     WR.audio.setTempo(1);
     WR.audio.sfx.end();
-    document.body.classList.remove('rush');
+    document.body.classList.remove('rush', 'shop-closed');
+    S.closed = false;
+    S.deepClean = 0;
+    $('#btn-deep-clean').disabled = false;
+    $('#btn-deep-clean').textContent = '🧹 Deep clean';
     render();
     S.shelf.forEach((sh) => { if (sh.truck > 0) deliverCargo(sh); }); // already paid for
     if (S.event) endEvent();
@@ -867,6 +1092,8 @@
       combo: S.bestCombo,
       lost: S.lost,
       vip: S.vipServed,
+      dirt: saveDirt(),
+      clean: Math.round(cleanliness()),
     };
     // Customers still waiting leave when the shutters come down.
     waitingCustomers().forEach((c) => { if (!c.done) c.el.classList.add('leave-angry'); });
@@ -887,12 +1114,13 @@
       hooks = h || {};
       cancelAnimationFrame(rafId);
       S = buildState(profile, raceInfo);
-      document.body.classList.remove('rush');
+      resetStallUi();
       renderStations();
       renderShelf();
       renderSeats();
       renderRace();
       renderChef();
+      renderDirt();
       updateRace();
       render();
       lastTs = performance.now();
@@ -903,16 +1131,51 @@
     preview(profile) {
       if (S) return;
       S = buildState(profile, null);
+      resetStallUi();
       renderStations();
       renderShelf();
       renderSeats();
       renderRace();
       renderChef();
+      renderDirt();
       updateRace();
       render();
       S = null;
     },
-    get running() { return !!S && S.phase !== 'over'; },
+    /** Clean-up mode between days: tap trash, then done(remainingDirt). */
+    clean(profile, h) {
+      if (S) return;
+      hooks = h || {};
+      S = buildState(profile, null);
+      S.phase = 'clean';
+      resetStallUi();
+      document.body.classList.add('cleaning');
+      renderStations();
+      renderShelf();
+      renderSeats();
+      renderRace();
+      renderChef();
+      renderDirt();
+      updateRace();
+      render();
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(loop);
+    },
+    finishClean() {
+      if (!S || S.phase !== 'clean') return null;
+      const dirt = saveDirt();
+      cancelAnimationFrame(rafId);
+      S.phase = 'idle';
+      S = null;
+      document.body.classList.remove('cleaning');
+      return dirt;
+    },
+    deepClean() { startDeepClean(); },
+    get closed() { return !!S && S.closed; },
+    setClosed(v) { setClosed(v); },
+    toggleClosed() { if (S) setClosed(!S.closed); },
+    get running() { return !!S && (S.phase === 'countdown' || S.phase === 'playing'); },
+    get cleaning() { return !!S && S.phase === 'clean'; },
     get paused() { return !!S && S.paused; },
     pause() {
       if (!S || S.phase !== 'playing' || S.paused) return false;
@@ -938,7 +1201,7 @@
       if (S.event) endEvent();
       cancelAnimationFrame(rafId);
       WR.audio.stopMusic();
-      document.body.classList.remove('rush');
+      resetStallUi();
       S = null;
       $('#seats').innerHTML = '';
     },
@@ -954,6 +1217,7 @@
       const si = WR.SERVE_KEYS.indexOf(k);
       if (si >= 0 && S.stations[si]) { serveFromStation(S.stations[si]); return true; }
       if (k === ' ') { serveMostUrgent(); return true; }
+      if (k === 'c') { setClosed(!S.closed); return true; }
       return false;
     },
     // Exposed for the idle "attract" scene and tests.

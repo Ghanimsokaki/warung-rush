@@ -987,3 +987,238 @@ body[data-event="festival"] .street { background-color: rgba(255, 90, 200, .12);
   .res-top { grid-template-columns: 1fr; }
   .lvl-line small { display: none; }
 }
+
+/* ================================================================
+   v3: top-down camera, open/closed sign, dirt & cleaning
+   ================================================================ */
+.stall.topdown { overflow: hidden; background: #2b2148; border-radius: 22px; }
+
+/* Street seen from above: road with traffic, then the pavement with stools */
+.topdown .street {
+  --road: 34%;
+  flex: 1; min-height: 220px; display: block; padding: 0; position: relative;
+  background:
+    /* pavement tiles */
+    linear-gradient(90deg, rgba(0,0,0,.06) 1px, transparent 1px) 0 0 / 46px 46px,
+    linear-gradient(rgba(0,0,0,.06) 1px, transparent 1px) 0 0 / 46px 46px,
+    linear-gradient(#cfc4b2, #bfb29d);
+  border-radius: 22px 22px 0 0;
+}
+body.rush .topdown .street { background:
+    linear-gradient(90deg, rgba(0,0,0,.06) 1px, transparent 1px) 0 0 / 46px 46px,
+    linear-gradient(rgba(0,0,0,.06) 1px, transparent 1px) 0 0 / 46px 46px,
+    linear-gradient(#e2bfa0, #cfa585); }
+.road {
+  position: absolute; left: 0; right: 0; top: 0; height: var(--road); overflow: hidden;
+  background:
+    linear-gradient(90deg, #f5f0e0 0 40px, transparent 40px 80px) 0 calc(50% - 2px) / 80px 4px repeat-x,
+    linear-gradient(transparent calc(100% - 8px), #9a8f7f calc(100% - 8px)),
+    linear-gradient(#3a3550, #2e2a42);
+  border-radius: 22px 22px 0 0;
+}
+.road::after { /* kerb */
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 8px;
+  background: repeating-linear-gradient(90deg, #e9e2d0 0 22px, #d24a4a 22px 44px);
+}
+.car {
+  position: absolute; font-size: 30px; line-height: 1; left: 0; will-change: transform;
+  filter: drop-shadow(0 4px 2px rgba(0,0,0,.45));
+  animation: drive var(--d, 10s) linear var(--delay, 0s) infinite;
+}
+.car.lane-a { top: 8%; }
+.car.lane-b { top: 50%; animation-name: driveBack; }
+.car.lane-a { transform: translateX(-60px) scaleX(-1); }
+@keyframes drive { from { transform: translateX(-80px) scaleX(-1); } to { transform: translateX(1200px) scaleX(-1); } }
+@keyframes driveBack { from { transform: translateX(1200px); } to { transform: translateX(-80px); } }
+body.shop-closed .car { animation-duration: calc(var(--d) * .6); }
+
+.topdown .sign {
+  top: 6px; left: auto; right: 12px; transform: rotate(1.5deg); padding: 3px 12px 4px; max-width: 46%;
+}
+.topdown .sign-name { font-size: 18px; }
+.sign-state {
+  font-size: 11px; font-weight: 900; letter-spacing: .1em; color: #0d3b1f; background: #5cf08f;
+  padding: 1px 6px; border-radius: 6px; box-shadow: 0 0 10px rgba(92,240,143,.8); align-self: center;
+}
+body.shop-closed .sign-state { background: var(--bad); color: #fff; box-shadow: 0 0 10px rgba(255,77,94,.8); }
+
+.topdown .seats {
+  --seats: 3;
+  position: absolute; left: 12px; right: 12px; top: calc(var(--road) + 4px); bottom: 0;
+  display: grid; grid-template-columns: repeat(var(--seats), minmax(0, 1fr)); gap: 8px; align-items: end;
+}
+.topdown .seat { height: 100%; }
+.topdown .stool { /* round stool seen from above */
+  bottom: 6px; width: 62px; height: 62px; border-radius: 50%; left: 50%; margin-left: -31px; opacity: 1;
+  background: radial-gradient(circle at 40% 35%, #f5b26a, #c4762f 60%, #8a4b1d 61%, #a35a24 70%);
+  box-shadow: 0 6px 0 rgba(0,0,0,.18), inset 0 0 0 3px rgba(0,0,0,.08);
+}
+.topdown .customer { bottom: 2px; z-index: 3; }
+.topdown .face { filter: drop-shadow(0 6px 3px rgba(0,0,0,.35)); }
+
+/* Canopy edge, seen from above */
+.canopy {
+  position: relative; z-index: 4; flex: none; height: 16px;
+  background: repeating-linear-gradient(90deg, var(--red) 0 40px, var(--cream) 40px 80px);
+  box-shadow: 0 6px 10px rgba(0,0,0,.35);
+}
+.canopy::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px;
+  background:
+    radial-gradient(circle at 20px 0, var(--red) 19px, transparent 20px) 0 0 / 80px 10px repeat-x,
+    radial-gradient(circle at 60px 0, var(--cream) 19px, transparent 20px) 0 0 / 80px 10px repeat-x;
+}
+
+/* The floor inside the warung */
+.floor {
+  position: relative; flex: none; z-index: 2;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'counter counter' 'kitchen shelf';
+  row-gap: 52px; column-gap: 14px; padding: 0 14px 14px;
+  background: conic-gradient(#f3e6cf 90deg, #e7d4b2 90deg 180deg, #f3e6cf 180deg 270deg, #e7d4b2 270deg) 0 0 / 40px 40px;
+  border-radius: 0 0 22px 22px;
+}
+.topdown .counter {
+  grid-area: counter; height: 38px; margin: 0 -14px; z-index: 1; border-radius: 0;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 140px, rgba(0,0,0,.12) 140px 142px),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 5px, transparent 5px 11px),
+    linear-gradient(#c98443, #a8642f);
+  box-shadow: 0 8px 0 #7a431c, 0 14px 16px rgba(0,0,0,.25);
+}
+.counter-deco { position: absolute; top: 50%; transform: translateY(-50%); font-size: 20px; opacity: .9; pointer-events: none; }
+
+.topdown .kitchen {
+  grid-area: kitchen; padding: 0; background: none; border-radius: 0; align-content: start;
+}
+.topdown .shelf {
+  grid-area: shelf; display: grid; grid-template-columns: repeat(var(--shcols, 1), 128px); align-content: start; gap: 8px;
+  padding: 8px; border-radius: 14px; overflow: visible;
+  background: repeating-linear-gradient(90deg, #6a4322 0 12px, #5d3a1f 12px 24px);
+  box-shadow: 0 6px 0 #3a2210, inset 0 0 0 3px rgba(0,0,0,.2);
+}
+.topdown .shelf.hidden { display: none !important; }
+.topdown .shelf-item { width: auto; border-radius: 8px; box-shadow: 0 4px 0 #2f1b0b; background:
+  linear-gradient(90deg, #d9a35f 0 6px, transparent 6px calc(100% - 6px), #d9a35f calc(100% - 6px)), #f5d6a1; }
+.topdown .shelf-serve { padding: 5px 8px 3px; }
+.topdown .cargo-btn { padding: 3px 8px; }
+
+/* Stoves seen from above: the burner ring is the cooking timer */
+.topdown .station { background: linear-gradient(#d9dde3, #b9bfc8); box-shadow: 0 5px 0 #7d848f, 0 10px 18px rgba(30,30,40,.25); }
+.topdown .cook-btn { background: transparent; }
+.topdown .cook-btn:active { background: rgba(255,255,255,.25); }
+.topdown .station.needed .cook-btn { background: rgba(255, 196, 120, .35); }
+.topdown .ring {
+  background:
+    conic-gradient(var(--orange) calc(var(--p) * 360deg), transparent 0),
+    repeating-conic-gradient(#2d2f36 0 10deg, #43464f 10deg 20deg);
+  box-shadow: inset 0 0 0 3px #1f2026;
+}
+.topdown .station.cooking .ring { box-shadow: inset 0 0 0 3px #1f2026, 0 0 18px rgba(255, 120, 40, .55); }
+.topdown .ring-inner { background: radial-gradient(#fffdf6, #efe7d6); box-shadow: 0 3px 6px rgba(0,0,0,.35); }
+.topdown .st-name { color: #2c2f38; }
+.topdown .st-hint { color: #5d636e; }
+.topdown .serve-btn { background: #eef0f3; border-top: 2px dashed #b9bfc8; }
+.topdown .serve-btn.glow { background: linear-gradient(#e6fff0, #c9f6dc); }
+
+/* Your character walks in 2D on the floor */
+.floor .chef {
+  left: 40%; top: 60px; bottom: auto; margin: -34px 0 0 -32px; z-index: 8;
+  transition: left .24s cubic-bezier(.3, .8, .4, 1), top .24s cubic-bezier(.3, .8, .4, 1);
+}
+.floor .chef.no-walk { transition: none; }
+.floor .chef::before { /* shadow on the floor */
+  content: ''; position: absolute; bottom: -6px; left: 50%; width: 46px; height: 14px; margin-left: -23px;
+  border-radius: 50%; background: rgba(0,0,0,.22);
+}
+.chef.sweep .chef-hold { top: 14px; left: -10px; font-size: 26px; animation: broom .25s ease-in-out 3 alternate; }
+@keyframes broom { from { transform: rotate(-30deg); } to { transform: rotate(25deg) translateX(8px); } }
+
+/* Open / closed */
+.sign-btn.on { background: var(--bad); box-shadow: 0 0 0 2px #fff inset; animation: pulse 1s infinite; }
+.closed-panel {
+  position: absolute; left: 14px; top: 10px; z-index: 6; transform: scale(.8); transform-origin: top left;
+  width: min(380px, 92%); padding: 12px 14px; border-radius: 16px; text-align: center;
+  background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: 0 8px 0 var(--ink);
+  display: flex; flex-direction: column; gap: 4px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+}
+.closed-panel b { font-size: 20px; }
+.closed-panel small { font-size: 13px; color: #5d4f36; line-height: 1.35; font-weight: 700; }
+.cp-row { display: flex; gap: 8px; margin-top: 6px; }
+.cp-row .btn { flex: 1; font-size: 15px; padding: 8px 10px; }
+.cp-row .btn:disabled { filter: grayscale(.5); opacity: .8; cursor: progress; }
+body.shop-closed .closed-panel { opacity: 1; pointer-events: auto; transform: scale(1); }
+body.shop-closed .topdown .street { filter: saturate(.8); }
+body.shop-closed .topdown .seats { opacity: .85; }
+body.shop-closed .shelf-item .cargo-btn:not(.cant) { background: linear-gradient(90deg, #8ef0c0, #dff7f1); }
+body.shop-closed .shelf-item .cargo-label::after { content: ' ⚡'; }
+
+/* Dirt */
+.pill-clean b { color: #bff6ff; }
+.pill-clean[data-level="meh"] b { color: var(--yellow); }
+.pill-clean[data-level="bad"] b { color: var(--bad); }
+.pill-clean[data-level="bad"] { animation: blink 1s infinite; }
+.dirt {
+  position: absolute; z-index: 2; width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0; border: 0;
+  background: transparent; font-size: 24px; line-height: 40px; text-align: center; cursor: pointer;
+  transform: rotate(var(--r, 0deg)); filter: drop-shadow(0 2px 1px rgba(0,0,0,.3)); touch-action: manipulation;
+}
+.dirt:hover { filter: drop-shadow(0 0 6px #fff) drop-shadow(0 2px 1px rgba(0,0,0,.3)); }
+.dirt.fresh { animation: dirtIn .35s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes dirtIn { from { transform: rotate(var(--r)) scale(0); } }
+.dirt.puddle { width: 52px; height: 34px; margin: -17px 0 0 -26px; border-radius: 50% 45% 55% 40% / 60% 50% 50% 40%;
+  background: radial-gradient(circle at 35% 35%, rgba(255,255,255,.55) 0 8%, transparent 9%), rgba(140, 95, 50, .7); filter: none; }
+.dirt.puddle.half { opacity: .5; transform: rotate(var(--r)) scale(.75); }
+.dirt.spill { width: 34px; height: 26px; margin: -13px 0 0 -17px; border-radius: 50% 40% 55% 45%; background: rgba(120, 60, 20, .75); filter: none; }
+.dirt.cleaned { animation: dirtOut .4s ease forwards; pointer-events: none; }
+@keyframes dirtOut { to { transform: rotate(var(--r)) scale(1.4); opacity: 0; filter: brightness(3); } }
+.float.clean b { color: #bff6ff; font-size: 22px; }
+.stall[data-dirty="bad"] .street::before { /* flies */
+  content: '🪰'; position: absolute; z-index: 5; left: 30%; top: 55%; font-size: 16px; pointer-events: none;
+  animation: fly 2.2s ease-in-out infinite;
+}
+.stall[data-dirty="bad"] .floor::after {
+  content: '🪰'; position: absolute; z-index: 9; left: 60%; top: 6px; font-size: 14px; pointer-events: none;
+  animation: fly 1.7s ease-in-out infinite reverse;
+}
+@keyframes fly { 25% { transform: translate(30px, -14px) rotate(20deg); } 50% { transform: translate(60px, 6px); } 75% { transform: translate(20px, 18px) rotate(-20deg); } }
+
+/* Clean-up mode from the hub */
+.clean-bar {
+  position: fixed; left: 50%; bottom: 18px; z-index: 25; transform: translate(-50%, 200%); visibility: hidden;
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px; border-radius: 18px;
+  background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: 0 6px 0 var(--ink);
+  font-weight: 800; transition: transform .25s cubic-bezier(.2, 1.4, .5, 1); white-space: nowrap;
+}
+.clean-bar b { font-size: 18px; color: var(--teal-d); }
+.clean-bar .btn { padding: 8px 16px; font-size: 16px; }
+body.cleaning .clean-bar { transform: translate(-50%, 0); visibility: visible; }
+body.cleaning .dirt { animation: dirtHint 1.2s ease-in-out infinite; }
+@keyframes dirtHint { 50% { filter: drop-shadow(0 0 8px #fff) drop-shadow(0 0 2px #fff); } }
+body.cleaning .race, body.cleaning .hud .timer { opacity: .4; }
+.area-badge.warn { background: var(--bad); color: #fff; }
+
+@media (max-width: 760px) {
+  .topdown .street { min-height: 190px; --road: 26%; }
+  .car { font-size: 22px; }
+  .topdown .sign { right: 6px; top: 4px; }
+  .topdown .sign-name { font-size: 14px; }
+  .topdown .seats { left: 4px; right: 4px; gap: 4px; }
+  .topdown .stool { width: 46px; height: 46px; margin-left: -23px; }
+  .floor { grid-template-columns: 1fr; grid-template-areas: 'counter' 'kitchen' 'shelf'; row-gap: 40px; padding: 0 6px 8px; column-gap: 0; }
+  .topdown .counter { margin: 0 -6px; height: 28px; }
+  .counter-deco { font-size: 15px; }
+  .topdown .shelf { display: flex; grid-template-columns: none; overflow-x: auto; padding: 6px; margin-top: -30px; }
+  .topdown .shelf-item { flex: 0 0 104px; }
+  .floor .chef { transform: scale(.85); }
+  .clean-bar { gap: 8px; padding: 8px 8px 8px 12px; font-size: 13px; }
+  .clean-bar span { white-space: normal; max-width: 150px; font-size: 12px; line-height: 1.25; }
+  .topdown .sign .sign-small { display: none; }
+  .topdown .sign { max-width: 60%; }
+  .pill-clean { display: flex; }
+  .closed-panel { left: 6px; right: 6px; top: 34px; width: auto; padding: 8px 10px; }
+  .closed-panel small { font-size: 12px; }
+}
+@media (max-height: 760px) and (min-width: 761px) {
+  .floor { row-gap: 44px; }
+  .topdown .street { min-height: 190px; }
+}

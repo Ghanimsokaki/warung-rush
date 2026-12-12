@@ -22,6 +22,7 @@
       custom: { owned: false, name: '', emoji: WR.CUSTOM_EMOJIS[0], style: 'snack' },
       shelf: { kerupuk: 6, tehkotak: 6 },
       factory: {},
+      dirt: [],
       upgrades: { owned: { esteh: true, gorengan: true, kerupuk: true, tehkotak: true }, speed: {}, price: {}, g: {} },
       stats: { rounds: 0, totalServed: 0, totalCoins: 0, bestServed: 0, bestCoins: 0, bestCombo: 0, wins: 0 },
       settings: { sound: true },
@@ -192,6 +193,10 @@
     $('#factory-sub').textContent = fac ? (profile.custom.owned ? `${profile.custom.emoji} ${profile.custom.name}` : 'Make your own product') : `🔒 Level ${WR.CUSTOM_LEVEL}`;
     $('#badge-factory').textContent = fac && !profile.custom.owned ? 'new!' : '';
     const nu = nextUnlock();
+    const mess = (profile.dirt || []).length;
+    const cleanPct = Math.max(0, 100 - 7 * mess);
+    $('#clean-sub').textContent = mess ? `✨ ${cleanPct}% · ${mess} mess${mess > 1 ? 'es' : ''}` : 'Sparkling clean ✨';
+    $('#badge-clean').textContent = cleanPct < 80 ? 'dirty!' : '';
     $('#levels-sub').textContent = nu ? `Lv ${nu.L}: ${nu.u.icon} ${nu.u.text.replace(/^[^:]+: /, '')}` : 'All unlocked!';
     const st = profile.stats;
     $('#hub-stats').innerHTML = `
@@ -199,7 +204,29 @@
       <span>👥 Total served <b>${st.totalServed}</b></span>
       <span>🥇 Races won <b>${st.wins || 0}</b></span>
       <span>🔥 Best combo <b>${st.bestCombo}</b></span>`;
-    if (!WR.Game.running) WR.Game.preview(profile);
+    if (!WR.Game.running && !WR.Game.cleaning) WR.Game.preview(profile);
+  }
+
+  // ---------------------------------------------------------------- clean-up mode
+  function startClean() {
+    if (WR.Game.running) return;
+    WR.audio.unlock();
+    WR.audio.sfx.click();
+    hideScreens();
+    WR.Game.clean(profile, {
+      onClean: (pct) => { if (pct >= 100) setTimeout(finishClean, 700); },
+    });
+    if (!(profile.dirt || []).length) toast('Already sparkling clean ✨ Tap Done.', 'good');
+  }
+
+  function finishClean() {
+    if (!WR.Game.cleaning) return;
+    const left = WR.Game.finishClean();
+    const before = (profile.dirt || []).length;
+    profile.dirt = left || [];
+    saveProfile();
+    if (before > profile.dirt.length) toast(profile.dirt.length ? `Cleaned ${before - profile.dirt.length} 🧹` : 'Sparkling clean! Customers will be happier ✨', 'good');
+    show('screen-hub');
   }
 
   function countAffordable() {
@@ -227,6 +254,7 @@
   let starting = false;
   async function play() {
     if (starting || WR.Game.running) return;
+    if (WR.Game.cleaning) finishClean();
     starting = true;
     WR.audio.unlock();
     if (!profile.name) {
@@ -265,6 +293,7 @@
     profile.xp += xpGain;
     profile.level = WR.levelFromXp(profile.xp);
     Object.assign(profile.shelf, r.shelf);
+    profile.dirt = r.dirt || [];
 
     // Factory lines produce overnight.
     const made = [];
@@ -329,6 +358,7 @@
     if (raceBonus) notes.push(`🏆 Podium bonus <b>+${raceBonus}</b> coins`);
     if (r.events && r.events.length) notes.push(`🎲 Events: ${r.events.map((id) => WR.EVENTS.find((e) => e.id === id).icon).join(' ')}`);
     if (made.length) notes.push(`🏭 Made overnight: ${made.join(' ')}`);
+    if (r.clean < 100) notes.push(`🧹 Your warung is ${r.clean}% clean — tidy up in <b>Clean up</b> or close for a deep clean`);
     const soldOut = WR.SHELF.filter((it) => profile.upgrades.owned[it.id] && !(profile.shelf[it.id] > 0));
     if (soldOut.length) notes.push(`🗄️ Sold out: ${soldOut.map((it) => it.emoji).join(' ')} — restock at the Shelf`);
     $('#res-notes').innerHTML = notes.map((n) => `<span>${n}</span>`).join('');
@@ -787,6 +817,11 @@
     $('#btn-pause').addEventListener('click', () => { if (WR.Game.paused) resumeGame(); else pauseGame(); });
     $('#btn-resume').addEventListener('click', resumeGame);
     $('#btn-close-early').addEventListener('click', () => { hideScreens(); WR.Game.closeEarly(); });
+    $('#btn-toggle-shop').addEventListener('click', () => WR.Game.toggleClosed());
+    $('#btn-reopen').addEventListener('click', () => WR.Game.setClosed(false));
+    $('#btn-deep-clean').addEventListener('click', () => WR.Game.deepClean());
+    $('#area-clean').addEventListener('click', startClean);
+    $('#btn-clean-done').addEventListener('click', finishClean);
 
     $('#btn-reset').addEventListener('click', () =>
       confirmBox('Reset everything?', "Your coins, levels, house, upgrades and this device's scores will be deleted. Public scores stay.", 'Reset', async () => {
@@ -815,6 +850,7 @@
         if (!e.repeat && WR.Game.key(k, e.shiftKey)) e.preventDefault();
         return;
       }
+      if (WR.Game.cleaning) { if (k === 'escape' || k === 'enter') finishClean(); return; }
       if (k === 'escape' && screenStack.length) back();
     });
 

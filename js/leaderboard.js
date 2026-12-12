@@ -137,5 +137,7 @@
     save: (token, profile) => account({ action: 'save', profile }, token),
     changePassword: (token, password, newPassword) => account({ action: 'password', password, newPassword }, token),
     me: (token) => request('GET', null, token, accountUrl),
+    /** Admin accounts only: action is board | remove | ban | unban. */
+    admin: (token, action, data) => account({ ...(data || {}), action: 'admin-' + action }, token),
   };
 })();

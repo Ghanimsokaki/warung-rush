@@ -111,6 +111,16 @@ There are two ways to host it. Both use the same code (`lib/api-core.js`, rules 
 Login tokens are signed with `AUTH_SECRET` if set; otherwise with a key derived from the storage token (Vercel)
 or a random key saved in `data/secret.key` (Node).
 
+**Admins.** The account `ghanim` (any letter case) is the admin. Set `ADMIN_ACCOUNTS="name1,name2"` on the server
+to change that list. A logged-in admin sees **🛡️ Admin panel** on the account screen. There they can:
+
+- **Remove** a day from the public leaderboard. The player can post again.
+- **Ban** a player, from the list or by name. This removes their day and blocks posting until they are unbanned.
+  Bans never touch a player's account or save.
+
+The API actions are `admin-board`, `admin-remove { uid }`, `admin-ban { uid | name }` and `admin-unban { uid }`, sent
+to `POST /api/account` with an admin's token.
+
 ### Deploy on Vercel
 
 1. Import the repository in Vercel. No framework and no build command are needed: the game is static, and

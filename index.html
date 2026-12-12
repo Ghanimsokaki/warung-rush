@@ -416,9 +416,33 @@
           <p class="card-note">Your warung saves online after every day. Log in with the same name and password on another phone or computer to keep playing there.</p>
           <div class="btn-row">
             <button class="btn btn-teal" id="btn-acct-sync">☁️ Save now</button>
+            <button class="btn btn-purple" id="btn-admin" hidden>🛡️ Admin panel</button>
             <button class="btn btn-red" id="btn-acct-logout">Log out</button>
           </div>
         </div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" data-back>← Back</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ADMIN (moderation, admin accounts only) ============ -->
+    <section class="screen hidden" id="screen-admin">
+      <div class="card board-card admin-card">
+        <div class="card-head">
+          <h2>🛡️ Admin <small class="sub">public leaderboard</small></h2>
+          <button class="btn btn-ghost" id="btn-admin-refresh">🔄 Refresh</button>
+        </div>
+        <p class="card-note"><b>Remove</b> takes a day off the leaderboard; the player can post again. <b>Ban</b> removes it and stops that account from posting. Neither touches the player's save.</p>
+        <form class="admin-ban-row" id="admin-ban-form" autocomplete="off">
+          <input id="admin-ban-name" maxlength="16" placeholder="Player name" autocomplete="off" />
+          <button class="btn btn-red" type="submit">🚫 Ban</button>
+        </form>
+        <p class="admin-msg" id="admin-msg" role="status"></p>
+        <h3>🏆 On the leaderboard <small id="admin-count"></small></h3>
+        <ol class="admin-list" id="admin-list"></ol>
+        <h3>🚫 Banned players</h3>
+        <ol class="admin-list" id="admin-bans"></ol>
         <div class="btn-row">
           <button class="btn btn-ghost" data-back>← Back</button>
         </div>

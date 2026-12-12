@@ -110,7 +110,9 @@
     }
   }
   function doEl(el) {
-    if (SKIP.has(el.tagName) || el.hasAttribute('data-noi18n')) return;
+    if (el.hasAttribute('data-noi18n')) return;
+    // Inputs keep what the player typed, but their placeholder/title are translated.
+    if (SKIP.has(el.tagName)) { if ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.attributes.length) doAttrs(el); return; }
     if (el.attributes.length) doAttrs(el);
     if (inlineOnly(el)) {
       const k = norm(el.innerHTML);

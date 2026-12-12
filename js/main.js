@@ -128,7 +128,23 @@
   }
   function renderAccountChip() {
     const b = $('#btn-account');
-    if (b) b.textContent = loggedIn() ? `👤 ${profile.account.name}` : '🔐 Log in';
+    if (b) b.textContent = loggedIn() ? `${isAdmin() ? '🛡️' : '👤'} ${profile.account.name}` : '🔐 Log in';
+  }
+  const isAdmin = () => !!(loggedIn() && profile.account.admin);
+  /** Ask the server who we are, so the admin flag is current (also for older logins). */
+  let meChecked = 0;
+  async function refreshMe() {
+    if (!loggedIn() || !WR.account.available() || Date.now() - meChecked < 30000) return;
+    meChecked = Date.now();
+    try {
+      const r = await WR.account.me(profile.account.token);
+      if (!!r.admin !== !!profile.account.admin) {
+        profile.account.admin = !!r.admin;
+        saveProfile(true);
+        renderAccountChip();
+        if (!$('#screen-account').classList.contains('hidden')) renderAccount();
+      }
+    } catch (_) { meChecked = 0; }
   }
 
   /** Put your best day on the public board (the server keeps the better one). */
@@ -149,6 +165,8 @@
       $('#acct-me-face').textContent = profile.character.face;
       const at = profile.account.syncedAt;
       $('#acct-me-sync').textContent = at ? `☁️ Saved online ${timeAgo(at)}` : '☁️ Not saved online yet';
+      $('#btn-admin').hidden = !isAdmin();
+      refreshMe();
       return;
     }
     $$('.acct-tab').forEach((t) => t.classList.toggle('active', t.dataset.acct === acctMode));
@@ -174,7 +192,7 @@
     $('#acct-error').textContent = acctMode === 'signup' ? 'Creating your account…' : 'Logging in…';
     try {
       const r = acctMode === 'signup' ? await WR.account.signup(name, pw, cloudProfile()) : await WR.account.login(name, pw);
-      const acct = { name: r.name, token: r.token, uid: r.uid, syncedAt: acctMode === 'signup' ? Date.now() : null };
+      const acct = { name: r.name, token: r.token, uid: r.uid, admin: !!r.admin, syncedAt: acctMode === 'signup' ? Date.now() : null };
       $('#acct-pass').value = '';
       $('#acct-pass2').value = '';
       const cloud = r.save && r.save.profile;
@@ -306,7 +324,80 @@
     'screen-character': renderCharacter,
     'screen-board': renderBoard,
     'screen-account': renderAccount,
+    'screen-admin': renderAdmin,
   };
+
+  // ---------------------------------------------------------------- admin panel
+  let adminData = null;
+  let adminBusy = false;
+  const adminMsg = (m, bad) => { const el = $('#admin-msg'); el.textContent = m || ''; el.classList.toggle('bad', !!bad); };
+  async function adminCall(action, data) {
+    if (adminBusy) return null;
+    adminBusy = true;
+    try {
+      const r = await WR.account.admin(profile.account.token, action, data);
+      adminData = r;
+      drawAdmin();
+      return r;
+    } catch (err) {
+      if (err.status === 403) { profile.account.admin = false; saveProfile(true); renderAccountChip(); }
+      adminMsg(err.message === 'timeout' ? "Couldn't reach the server." : err.message, true);
+      WR.audio.sfx.nope();
+      return null;
+    } finally {
+      adminBusy = false;
+    }
+  }
+  /** Back from the confirm box to the panel without reloading it. */
+  function backToAdmin() {
+    if (screenStack[screenStack.length - 1] === 'screen-admin') screenStack.pop();
+    $$('.screen').forEach((el) => el.classList.toggle('hidden', el.id !== 'screen-admin'));
+  }
+  function renderAdmin() {
+    if (!isAdmin()) { show('screen-hub'); return; }
+    adminMsg('Loading…');
+    $('#admin-list').innerHTML = '';
+    $('#admin-bans').innerHTML = '';
+    adminCall('board').then((r) => { if (r) adminMsg(''); });
+  }
+  function drawAdmin() {
+    const d = adminData || { scores: [], bans: [] };
+    $('#admin-count').textContent = `(${d.scores.length})`;
+    const myUid = profile.account && profile.account.uid;
+    $('#admin-list').innerHTML = d.scores.length
+      ? d.scores.map((s, i) => `<li><span class="ad-rank">#${i + 1}</span><span class="ad-who"><b data-noi18n>${esc(s.face || '🧑🏽')} ${esc(s.name)}</b><small>👥 ${s.served} · 🪙 ${s.coins} · 📅 ${s.day || 1} · ${new Date(s.date).toLocaleDateString()}</small></span>`
+        + `<span class="ad-btns"><button class="btn btn-ghost" data-admin="remove" data-uid="${esc(s.uid)}" data-name="${esc(s.name)}">Remove</button>`
+        + (s.uid === myUid ? '' : `<button class="btn btn-red" data-admin="ban" data-uid="${esc(s.uid)}" data-name="${esc(s.name)}">Ban</button>`) + '</span></li>').join('')
+      : '<li class="ad-empty">The leaderboard is empty.</li>';
+    $('#admin-bans').innerHTML = d.bans.length
+      ? d.bans.slice().reverse().map((b) => `<li><span class="ad-rank">🚫</span><span class="ad-who"><b data-noi18n>${esc(b.name)}</b><small>${new Date(b.at).toLocaleDateString()}</small></span>`
+        + `<span class="ad-btns"><button class="btn btn-teal" data-admin="unban" data-uid="${esc(b.uid)}" data-name="${esc(b.name)}">Unban</button></span></li>`).join('')
+      : '<li class="ad-empty">Nobody is banned.</li>';
+  }
+  function adminClick(e) {
+    const b = e.target.closest('[data-admin]');
+    if (!b) return;
+    WR.audio.sfx.click();
+    const { admin: act, uid, name } = b.dataset;
+    const run = (action, data, m) => () => { backToAdmin(); adminMsg('Working…'); adminCall(action, data).then((r) => { if (r) { adminMsg(m); WR.audio.sfx.buy(); } }); };
+    if (act === 'remove') {
+      confirmBox(`Remove ${name}?`, "Their best day comes off the public leaderboard. They can post a new day later.", 'Remove', run('remove', { uid }, `Removed ${name} from the leaderboard.`));
+    } else if (act === 'ban') {
+      confirmBox(`Ban ${name}?`, "Their day comes off the public leaderboard and they can't post again until you unban them. Their save is not touched.", '🚫 Ban', run('ban', { uid }, `${name} is banned.`));
+    } else if (act === 'unban') {
+      adminCall('unban', { uid }).then((r) => { if (r) { adminMsg(`${name} can post again.`); WR.audio.sfx.buy(); } });
+    }
+  }
+  function adminBanByName(e) {
+    e.preventDefault();
+    const name = $('#admin-ban-name').value.trim();
+    if (name.length < 3) { adminMsg('Type a player name.', true); WR.audio.sfx.nope(); return; }
+    confirmBox(`Ban ${name}?`, "Their day comes off the public leaderboard and they can't post again until you unban them. Their save is not touched.", '🚫 Ban', () => {
+      backToAdmin();
+      adminMsg('Working…');
+      adminCall('ban', { name }).then((r) => { if (r) { $('#admin-ban-name').value = ''; adminMsg(`${name} is banned.`); WR.audio.sfx.buy(); } });
+    });
+  }
 
   function show(id, push = true) {
     const current = $$('.screen').find((s) => !s.classList.contains('hidden'));
@@ -1383,6 +1474,10 @@
       WR.audio.sfx.click();
       toast((await cloudSync()) ? 'Saved online ☁️' : "Couldn't save right now — will try again", (profile.account && profile.account.syncedAt) ? 'good' : 'bad');
     });
+    $('#btn-admin').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-admin'); });
+    $('#screen-admin').addEventListener('click', adminClick);
+    $('#admin-ban-form').addEventListener('submit', adminBanByName);
+    $('#btn-admin-refresh').addEventListener('click', () => { WR.audio.sfx.click(); renderAdmin(); });
     $('#btn-acct-logout').addEventListener('click', () => confirmBox('Log out?', 'Your warung stays on this device and online. Log in again any time with your name and password.', 'Log out', () => {
       cloudSync();
       setAccount(null);
@@ -1491,6 +1586,7 @@
     $('#btn-mute').textContent = profile.settings.sound ? '🔊' : '🔇';
     bind();
     renderAccountChip();
+    refreshMe();
     show('screen-hub', false);
     if (!profile.welcomed) {
       // First visit: create your character before anything else.

@@ -22,6 +22,8 @@ function fakeRedis() {
       case 'ZREVRANGE': return desc().slice(Number(a[1]), Number(a[2]) + 1);
       case 'ZREMRANGEBYRANK': { const asc = desc().reverse(); const stop = asc.length + Number(a[2]); asc.slice(0, Math.max(0, stop + 1)).forEach((m) => z.delete(m)); return 0; }
       case 'HSET': h.set(a[1], a[2]); return 1;
+      case 'ZREM': return z.delete(a[1]) ? 1 : 0;
+      case 'HDEL': return h.delete(a[1]) ? 1 : 0;
       case 'HMGET': return a.slice(1).map((k) => (h.has(k) ? h.get(k) : null));
       default: throw new Error('unknown ' + cmd);
     }
@@ -157,3 +159,57 @@ test('account keys and board paths', () => {
   assert.deepEqual(_internal.fromBoardPath(_internal.boardPath(rec)), rec);
   assert.ok(_internal.boardPath({ ...rec, served: 43 }) < _internal.boardPath(rec));
 });
+
+for (const [name, make] of Object.entries(backends)) {
+  test(`${name}: admin can remove entries and ban players; others can't`, async () => {
+    const store = make();
+    const api = createApi(store, { secret: 'test-secret', postCooldownMs: 0, admins: 'Ghanim' });
+    const auth = (t) => ({ authorization: 'Bearer ' + t });
+    const sign = async (n, ip) => (await api.account('POST', { action: 'signup', name: n, password: 'rahasia1' }, {}, ip)).body;
+    const admin = await sign('ghanim', '1.1.1.1');
+    const budi = await sign('Budi', '2.2.2.2');
+    const sri = await sign('Bu Sri', '3.3.3.3');
+    assert.equal(admin.admin, true, 'admin by name, any letter case');
+    assert.equal(budi.admin, false);
+    assert.equal((await api.account('GET', null, auth(admin.token))).body.admin, true);
+    assert.equal((await api.account('POST', { action: 'login', name: 'GHANIM', password: 'rahasia1' }, {}, '1.1.1.1')).body.admin, true);
+
+    await api.scores('POST', { served: 20, coins: 5 }, auth(budi.token));
+    await api.scores('POST', { served: 10, coins: 5 }, auth(sri.token));
+
+    // non-admins are refused
+    assert.equal((await api.account('POST', { action: 'admin-board' }, auth(budi.token))).status, 403);
+    assert.equal((await api.account('POST', { action: 'admin-ban', uid: sri.uid }, auth(budi.token))).status, 403);
+    assert.equal((await api.account('POST', { action: 'admin-board' }, {})).status, 401);
+
+    let r = await api.account('POST', { action: 'admin-board' }, auth(admin.token));
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.scores.map((s) => s.name), ['Budi', 'Bu Sri']);
+
+    // remove: entry gone, but the player may post again
+    r = await api.account('POST', { action: 'admin-remove', uid: sri.uid }, auth(admin.token));
+    assert.deepEqual(r.body.scores.map((s) => s.name), ['Budi']);
+    assert.equal((await api.scores('POST', { served: 9, coins: 1 }, auth(sri.token))).status, 201);
+
+    // ban by name: entry gone and posting blocked; login and save still work
+    r = await api.account('POST', { action: 'admin-ban', name: 'budi' }, auth(admin.token));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.scores.map((s) => s.name), ['Bu Sri']);
+    assert.deepEqual(r.body.bans.map((b) => b.name), ['Budi']);
+    assert.equal((await api.scores('POST', { served: 30, coins: 1 }, auth(budi.token))).status, 403);
+    assert.deepEqual((await api.scores('GET', null, {})).body.scores.map((s) => s.name), ['Bu Sri']);
+    assert.equal((await api.account('POST', { action: 'login', name: 'Budi', password: 'rahasia1' }, {}, '2.2.2.2')).status, 200);
+
+    // admins can't be banned; unknown names are reported
+    assert.equal((await api.account('POST', { action: 'admin-ban', name: 'Ghanim' }, auth(admin.token))).status, 400);
+    assert.equal((await api.account('POST', { action: 'admin-ban', name: 'Nobody' }, auth(admin.token))).status, 404);
+
+    // the moderation record can't be reached by signing up
+    assert.equal((await api.account('POST', { action: 'signup', name: '#moderation', password: 'rahasia1' }, {}, '4.4.4.4')).status, 400);
+
+    // unban: can post again
+    r = await api.account('POST', { action: 'admin-unban', uid: budi.uid }, auth(admin.token));
+    assert.deepEqual(r.body.bans, []);
+    assert.equal((await api.scores('POST', { served: 30, coins: 1 }, auth(budi.token))).status, 201);
+  });
+}

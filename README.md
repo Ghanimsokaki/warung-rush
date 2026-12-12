@@ -12,7 +12,8 @@ under your name on a public leaderboard.
 npm start
 ```
 
-Then open <http://localhost:8080>. No install step: the server has zero dependencies (Node 18+).
+Then open <http://localhost:8080>. No install step: the local server has zero dependencies (Node 18+).
+(`@vercel/blob` in `package.json` is only used by the Vercel function.)
 
 You can also just open `index.html` in a browser. Everything works except the
 **public** leaderboard, which needs the server (the game falls back to the
@@ -29,7 +30,8 @@ on-device board).
 | 🗄️ **Shelf** | Ready-made goods (kerupuk, Teh Kotak, bananas, bread, sweets, ice cream). They **sell out**: buy 📦 cargo crates to restock. Unsold stock stays for the next day |
 | 🏭 **Factory** | Design **your own product** (name, look, style) with its own cooking station, and build production lines that make shelf goods for free every night |
 | 🏠 **House** | Move from a tent to a sultan's palace. Each house adds +6% coins to every sale and shows on the leaderboard |
-| 🧑‍🍳 **Character** | Your name, face, apron color and hat. Your character runs along the counter, cooks and carries food to customers |
+| 🧹 **Clean up** | Sweep away trash and spills left from the last day. A dirty warung makes customers impatient and they tip less |
+| 🧑‍🍳 **Character** | Your name, face, apron color and hat. You see the warung from above: your character walks around the floor, cooks, carries food and sweeps |
 | ⭐ **Levels** | 30 levels. Every customer served is 1 XP, and each level unlocks something (see the level road in-game) |
 | 🏆 **Leaderboard** | Public and this-device boards, ranked by customers served in one day |
 
@@ -42,6 +44,8 @@ on-device board).
 | 📦 **Cargo** | Tap 📦 on a shelf item (`Shift`+`A`–`H`) to order a crate. It costs coins and the 🚚 truck takes a few seconds. |
 | 🏁 **Race** | Every day is a race against three rival warungs, a 👻 ghost of your best day and the 🏆 public #1. Finish 1st/2nd/3rd for +25/15/5% coins and bonus XP. |
 | 🎲 **Events** | Rain, a food blogger, festival night, a thieving cat, a power cut, a tour bus, happy hour. They unlock as you level up. |
+| 🪧 **Close / open** | Tap 🪧 (or `C`) to close for a moment: no new customers come, customers already seated can still be served, cargo arrives instantly, and you can **Deep clean**. Tap *Buka lagi* to reopen. The clock keeps running, and so do your rivals! |
+| 🧹 **Cleaning** | Customers leave trash, and cooking sometimes spills. The ✨ meter loses 7 % for each mess. Lower cleanliness means less patience and smaller tips. Tap a mess to clean it (puddles take two taps). Mess carries over to the next day. |
 | ⏱ **Rush hour** | The last 20 s: customers arrive faster and pay ×1.5. |
 | 🔥 **Combo** | Each happy customer in a row adds +4 % coins (up to +100 %). Someone walks out, and it resets. 👑 VIPs pay ×2.5. |
 
@@ -73,11 +77,13 @@ range-checked, and each IP can submit once every 10 seconds.
 
 1. Import the repository in Vercel. No framework and no build command are needed: the game is static, and
    `api/scores.js` becomes a serverless function.
-2. In the project, open **Storage** (or the Marketplace) and add **Upstash for Redis**. It sets
-   `KV_REST_API_URL` and `KV_REST_API_TOKEN` (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` also work).
-3. Redeploy. Until Redis is connected, the API answers 503 and the game shows the on-device board instead.
+2. In the project, open **Storage** and create a **Blob** store connected to the project. That sets
+   `BLOB_READ_WRITE_TOKEN`. Each score is one small blob under `warung-rush/scores/`; the best 200 are kept.
+3. Redeploy. Until storage is connected, the API answers 503 and the game shows the on-device board instead.
 
-Optional: `LEADERBOARD_KEY` changes the Redis key (default `warung-rush:scores`).
+Upstash Redis works too (from the Marketplace: `KV_REST_API_URL` / `KV_REST_API_TOKEN`, or
+`UPSTASH_REDIS_REST_URL` / `_TOKEN`). When both are set, Redis is used. `LEADERBOARD_KEY` changes the Redis key
+(default `warung-rush:scores`).
 
 ### Self-host with Node
 
@@ -107,7 +113,7 @@ js/leaderboard.js   local + public leaderboard, offline queue
 js/game.js          the 90-second day: customers, stations, shelf, cargo, race, events, character
 js/main.js          profile, hub and areas, levels, results, input
 assets/market.svg   night-market backdrop
-api/scores.js       Vercel serverless leaderboard (Upstash Redis)
+api/scores.js       Vercel serverless leaderboard (Vercel Blob or Upstash Redis)
 lib/scores-core.js  shared validation and ranking
 server.js           Node static server + leaderboard API (JSON file)
 vercel.json         Vercel settings

@@ -136,6 +136,7 @@
       helperT: 1,
       patienceMult: (1 + 0.12 * (g.patience || 0)) * (1 + fb.patience),
       stirMult: fb.stir,
+      decorIds: (profile.decor || []).map((d) => d.id),
       spawnMult: Math.pow(0.9, g.banner || 0),
       tipMult: 1 + 0.2 * (g.tips || 0) + fb.tips,
       lastTick: Math.ceil(WR.CONFIG.roundSeconds),
@@ -411,6 +412,7 @@
     document.body.dataset.event = def.id;
     WR.audio.sfx.event();
     if (def.id === 'blogger') S.bloggerLeft = 3;
+    setTimeout(() => tipOnce('ev:' + def.id, `An <b>event</b>: ${def.icon} <b>${def.name.replace('!', '')}</b>. ${def.desc}. Events happen by themselves and last a few seconds; the chip at the top shows how long.`, () => $('#event-chip')), 900);
     if (def.id === 'bus' && !S.closed) { while (spawnCustomer(true)); }
     if (def.id === 'bus' && S.closed) floatText($('#seats'), '🚌 The bus drove past — you were closed!', 'bad');
     if (def.id === 'cat') {
@@ -777,10 +779,14 @@
     c.ui = { bar: el.querySelector('.patience i'), mood: el.querySelector('.mood'), items: [...el.querySelectorAll('.oi')], left: el.querySelector('.left') };
     seat.el.appendChild(el);
     updateOrderView(c);
-    if (vip) WR.audio.sfx.vip();
+    if (vip) {
+      WR.audio.sfx.vip();
+      setTimeout(() => { if (!c.done) tipOnce('vip', 'A <b>VIP 👑</b>! VIPs pay <b>x2.5</b>, but they are a bit less patient. Serve them first!', () => c.el); }, 300);
+    }
     if (sp) {
       S.specials[sp.id] = { here: true };
       WR.audio.sfx.special();
+      setTimeout(() => { if (!c.done) tipOnce('sp:' + sp.id, SPECIAL_TIPS[sp.id], () => c.el); }, 400);
       setTimeout(() => { if (!c.done) floatText(c.el, `${sp.badge} ${sp.tag}`, 'info'); }, 250);
     }
     if (borong) {
@@ -792,6 +798,7 @@
       b.classList.add('show');
       WR.audio.sfx.vip();
       setTimeout(() => WR.audio.sfx.event(), 250);
+      setTimeout(() => { if (!c.done) tipOnce('borong', `<b>Tante Borong</b> 🛍️ wants ${items} things! The number under her name shows how many are left. Give her everything and she pays <b>x4</b>. Tip: serve her bit by bit while you serve others.`, () => c.el); }, 600);
     }
     return true;
   }
@@ -816,7 +823,10 @@
     const line = c.order.find((l) => l.pid === st.p.id);
     st.ready -= n;
     line.got += n;
-    if (st.shelf) S.stats.shelfSold += n;
+    if (st.shelf) {
+      S.stats.shelfSold += n;
+      if (st.ready === 0) setTimeout(() => tipOnce('soldout', `${st.p.emoji} <b>${st.p.name}</b> is sold out! Tap <b>📦</b> under it to order a crate. The truck 🚚 brings it in a few seconds. (Closing with 🪧 makes it arrive instantly.)`, () => st.ui && st.ui.cargo), 400);
+    }
     updateOrderView(c);
     flyItem(st, c);
     chefGo(c.el, 'carry', st.p.emoji);
@@ -904,6 +914,7 @@
     floatText(c.el, `+${total}`, 'coin', frac > 0.6 ? 'Perfect!' : frac > 0.3 ? 'Nice!' : 'Phew!');
     coinBurst(c.el, Math.min(8, 2 + Math.floor(total / 10)));
     if (S.combo >= 3 && S.combo % 5 === 0) comboPop(S.combo);
+    if (S.combo === 5) setTimeout(() => tipOnce('combo', '<b>Combo x5!</b> 🔥 Every customer in a row pays a bit more (up to +100%). If someone walks out, the combo goes back to 0.', () => $('#hud-combo')), 500);
     leave(c, 'happy');
   }
 
@@ -938,6 +949,7 @@
   function customerAngry(c) {
     c.done = true;
     S.lost++;
+    setTimeout(() => tipOnce('angry', 'Oh! A customer <b>walked out</b> 😤. The <b>bar under each customer</b> is their patience: green, then yellow, then red. Serve before it runs out, or your combo resets. Cooking ahead helps!', () => $('#seats')), 700);
     if (c.sp && c.sp.effect === 'viral') {
       // A bad review keeps people away for a little while.
       S.quietT = 7;
@@ -1054,6 +1066,7 @@
       b.classList.add('show');
       WR.audio.sfx.rush();
       WR.audio.setTempo(1.35);
+      setTimeout(() => tipOnce('rush', `<b>RUSH HOUR!</b> 🔥 The last ${WR.CONFIG.rushSeconds} seconds: more customers come and everyone pays <b>x1.5</b>. Go go go!`, () => $('#timer')), 1200);
     }
 
     const secs = Math.ceil(S.time);
@@ -1265,7 +1278,7 @@
     if (!S) return;
     const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
     lastTs = ts;
-    if (S.phase === 'playing' && !S.paused) update(dt);
+    if (S.phase === 'playing' && !S.paused && !S.tipPause) update(dt);
     else if (S.phase === 'clean' && S.deepClean) updateDeepClean(dt);
     if (S) render();
     if (S && S.phase !== 'over' && S.phase !== 'idle') rafId = requestAnimationFrame(loop);
@@ -1369,6 +1382,38 @@
   const stEl = (id, part) => { const st = S.byId[id]; return st && st.el && st.el.querySelector(part); };
   const tutCustomer = () => waitingCustomers().find((c) => !c.done);
   const firstShelf = () => S.shelf[0];
+
+  // ---------------------------------------------------------------- first-time tips
+  // The first time something new shows up, Mbok Darmi stops the clock and explains it.
+  function tipOnce(id, text, target) {
+    if (!S || !WR.Coach || S.tutorial || S.phase !== 'playing' || WR.Coach.seen(id)) return false;
+    if (S.tipPause || (S.lastTipAt != null && S.elapsed - S.lastTipAt < 7)) return false; // one at a time; the rest come later
+    const shown = WR.Coach.show(id, [{ text, target, scroll: true }], () => {
+      if (!S) return;
+      S.tipPause = false;
+      lastTs = performance.now();
+    });
+    if (shown) { S.tipPause = true; S.lastTipAt = S.elapsed; }
+    return shown;
+  }
+
+  function dayStartTips() {
+    if (!S || S.tutorial) return;
+    if (S.merges.length && tipOnce('merge', `New: the <b>Meja Racik</b> 🍽️! Some customers want a <b>merged dish</b>, like ${S.merges[0].a.p.emoji}+${S.merges[0].b.p.emoji} → ${S.merges[0].p.emoji} ${S.merges[0].p.name}. Make both foods, then <b>tap the dish</b> to combine them, and serve it. Merged dishes pay a lot more!`, () => $('#merges'))) return;
+    if (S.helperLvl && tipOnce('helper', 'Your <b>Little Helper 🧒</b> is here! Every few seconds they cook the food customers are waiting for. You can still cook too.', () => S.stations[0] && S.stations[0].el)) return;
+    const tools = WR.FURNITURE.filter((f) => f.kind === 'tool' && (S.decorIds || []).includes(f.id));
+    if (tools.length && tipOnce('tools', `Your tools are working: ${tools.map((f) => `${f.emoji} ${f.desc.toLowerCase()}`).join(', ')}. Tools only work while they're placed in your warung.`, () => $('#decor'))) return;
+  }
+
+  const SPECIAL_TIPS = {
+    opa: 'This is <b>Opa Sabar</b> 👴🏽. He is very patient and waits a long time. Serve the people in a hurry first!',
+    kids: 'School kids 🧒🏻 are <b>in a hurry</b>! Their patience bar runs out fast, but they pay extra. Serve them quickly.',
+    kuli: '<b>Pak Kuli</b> 👷🏽‍♂️ is super hungry: he wants a <b>big pile</b> of one food. Keep that stove busy!',
+    ojol: '<b>Mas Ojol</b> 🛵 has a <b>delivery order</b>: three different things for his customers. Finish it all for x1.5 coins.',
+    gossip: '<b>Bu RT</b> 🧕🏻 knows everyone. Serve her and she <b>brings two friends</b> right away!',
+    seleb: '<b>Selebgram Sasa</b> 🤳 posts about your warung. Serve her <b>fast</b> (green bar) and you go <b>viral</b>: the next 3 customers pay x3. If she waits too long, a bad review keeps people away for a bit!',
+    critic: 'The <b>food critic</b> 🧐 always orders your <b>most expensive dish</b>. Get it to him and he pays x3!',
+  };
 
   const TUTORIAL = [
     { text: "Selamat datang! I'm <b>Mbok Darmi</b> 👋 I've run warungs for 40 years. Let me show you the basics. It takes one minute!", next: "Let's start" },
@@ -1535,6 +1580,7 @@
         S.phase = 'playing';
         WR.audio.startMusic();
         setTimeout(() => el.classList.remove('show'), 600);
+        setTimeout(dayStartTips, 700);
       }
     };
     next();
@@ -1552,6 +1598,8 @@
 
   function endRound() {
     if (S.tutorial) tutFinish(true);
+    if (S.tipPause && WR.Coach) WR.Coach.clear();
+    S.tipPause = false;
     S.phase = 'over';
     WR.audio.stopMusic();
     WR.audio.setTempo(1);

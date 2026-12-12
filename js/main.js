@@ -37,6 +37,7 @@
       welcomed: false,
       account: null, // { name, token, uid, syncedAt } — never uploaded
       bestDay: null, // your best day, posted when you log in
+      seenTips: {}, // Mbok Darmi's tips you've already seen
     };
   }
 
@@ -214,6 +215,7 @@
     profile.settings = Object.assign({}, saved.settings || {}, { lang: keepSettings.lang || (saved.settings || {}).lang });
     profile.account = acct;
     profile.welcomed = true;
+    WR.Coach.use(profile, () => saveProfile());
     saveProfile(true);
     setCalm(profile.settings.calm !== false);
     WR.audio.setEnabled(profile.settings.sound !== false);
@@ -314,7 +316,60 @@
     if (id === 'screen-hub') screenStack.length = 0;
     refreshCoins();
     if (renderers[id]) renderers[id]();
+    if (SCREEN_TIPS[id]) setTimeout(() => screenTip(id), 260);
   }
+
+  // ---------------------------------------------------------------- tips & tours
+  const SCREEN_TIPS = {
+    'screen-shop': { text: 'This is the <b>Computer</b> 🖥️. Buy <b>kitchen equipment</b> to cook new food, and upgrade food to cook it faster ⚡ or sell it for more ⭐. Your kitchen fits 8 stoves: switch food ✅ on or ⬜ off the menu here.' },
+    'screen-shelf': { text: 'The <b>Shelf</b> 🗄️ holds ready-made goods: you buy them cheap and sell them for more, no cooking needed. Sign a supplier to sell something new, and buy 📦 crates when stock runs low. Leftovers stay for tomorrow.' },
+    'screen-factory': { text: 'In the <b>Factory</b> 🏭 you invent <b>your own dishes</b>, up to 6! Give each one a name, a look and a style: quick snack, hearty meal or party batch. From level 13 you can also build lines that make shelf goods for free every night.' },
+    'screen-furniture': { text: 'Welcome to the <b>Toko Perabot</b> 🛋️! <b>Decor</b> makes your warung cozy, so customers wait longer. <b>Tools</b> help in the kitchen. Things you buy appear in your warung right away; tap <b>🛠️ Arrange</b> to move them wherever you like.', target: () => $('#btn-arrange') },
+    'screen-house': { text: 'Your <b>house</b> 🏠. Every bigger house gives you a bonus on <b>every sale</b>. Save up and move in!' },
+    'screen-levels': { text: 'The <b>level road</b> ⭐ shows what every level unlocks. You earn 1 XP for each customer you serve, plus bonuses for the race podium and missions.' },
+    'screen-board': { text: 'The <b>leaderboard</b> 🏆 shows each player\'s <b>best day</b>: the most customers served in one day. Log in or create an account to get your own spot. "This device" lists every day you played here.' },
+    'screen-character': { text: 'Make your character! Pick a face, an apron colour and a hat (more hats unlock as you level up). Your <b>warung name</b> goes on your sign.' },
+  };
+
+  function screenTip(id) {
+    if (!profile.tutorialDone || WR.Coach.open || $('#' + id).classList.contains('hidden')) return;
+    WR.Coach.show('scr:' + id, [{ top: true, ...SCREEN_TIPS[id] }]);
+  }
+
+  /** After the first day: a walk around the hub. */
+  function maybeHubTour() {
+    if (!profile.tutorialDone || profile.stats.rounds < 1 || WR.Coach.seen('hubtour') || WR.Coach.open) return;
+    if ($('#screen-hub').classList.contains('hidden')) return;
+    const area = (go) => () => $(`.area[data-go="${go}"]`);
+    WR.Coach.show('hubtour', [
+      { text: 'Well done on your first day! 🎉 This is your warung while it\'s <b>closed</b>. Here you get ready for the next day. Let me show you around.' },
+      { target: () => $('#hub-missions'), text: '📋 <b>Missions</b>: small goals. Finish them for coins and XP; new ones appear right away.' },
+      { target: area('screen-shop'), text: '🖥️ The <b>Computer</b>: buy new kitchen equipment and upgrades. New food = more customers to serve!' },
+      { target: area('screen-shelf'), text: '🗄️ The <b>Shelf</b>: ready-made goods to resell. Restock here when something is sold out.' },
+      { target: area('screen-furniture'), text: '🛋️ <b>Furniture</b>: buy decor and kitchen tools, then place them anywhere in your warung.' },
+      { target: area('screen-factory'), text: () => `🏭 The <b>Factory</b>: invent your own dishes${lvl() < WR.CUSTOM_LEVEL ? ` (opens at level ${WR.CUSTOM_LEVEL})` : ''}.` },
+      { target: () => $('#area-clean'), text: '🧹 <b>Clean up</b>: sweep away trash from yesterday. A clean warung gets bigger tips.' },
+      { target: area('screen-levels'), text: '⭐ <b>Levels</b>: see what you unlock next. Something new comes almost every level!' },
+      { target: () => $('#btn-account'), text: '🔐 Make an <b>account</b> to get on the public leaderboard and keep your warung saved online.' },
+      { target: () => $('#btn-open'), text: 'Ready? <b>Flip the sign</b> to open for the next day! If you forget something, tap ❓ <b>How to play</b>.', next: "Let's go! 🚀" },
+    ]);
+  }
+
+  // How to use each kind of unlock (level-up screen and level road).
+  const UNLOCK_HOW = {
+    product: ['Buy it at the 🖥️ Computer', 'screen-shop'],
+    shelf: ['Sign the supplier at the 🗄️ Shelf', 'screen-shelf'],
+    upgrade: ['Buy it at the 🖥️ Computer', 'screen-shop'],
+    event: ['Happens by itself during a day'],
+    house: ['Move in at 🏠 House', 'screen-house'],
+    factory: ['Open the 🏭 Factory', 'screen-factory'],
+    hat: ['Wear it at 🧑‍🍳 Character', 'screen-character'],
+    special: ['She visits by herself: stock up first!'],
+    merge: ['Appears under the kitchen once you own both foods'],
+    customer: ['Comes by itself; Mbok Darmi explains when they arrive'],
+    furniture: ['Buy it at the 🛋️ Furniture store', 'screen-furniture'],
+    rep: ['Automatic: every sale pays more'],
+  };
 
   function hideScreens() {
     $$('.screen').forEach((s) => s.classList.add('hidden'));
@@ -454,6 +509,7 @@
     WR.audio.sfx.pay();
     toast('Gift claimed! 🎁', 'good');
     show('screen-hub');
+    setTimeout(maybeHubTour, 500);
     if (profile.level > before) setTimeout(() => showLevelUp(before, profile.level), 400);
   }
 
@@ -736,7 +792,10 @@
     const items = [];
     for (let L = from + 1; L <= to; L++) WR.LEVEL_UNLOCKS[L].forEach((u) => items.push({ L, ...u }));
     $('#lu-level').textContent = to;
-    $('#lu-list').innerHTML = items.map((u) => `<li><span>${u.icon}</span>${esc(u.text)}<small>Lv ${u.L}</small></li>`).join('');
+    $('#lu-list').innerHTML = items.map((u) => {
+      const [how, go] = UNLOCK_HOW[u.kind] || [''];
+      return `<li><span>${u.icon}</span><div class="lu-text">${esc(u.text)}${how ? `<small class="lu-how">${how}</small>` : ''}</div>${go ? `<button class="lu-go" data-lu-go="${go}">Go ➜</button>` : `<small>Lv ${u.L}</small>`}</li>`;
+    }).join('');
     WR.audio.sfx.record();
     show('screen-levelup');
   }
@@ -964,7 +1023,7 @@
       const state = L < profile.level ? 'done' : L === profile.level ? 'current' : 'future';
       return `<li class="${state}">
         <span class="lr-num">${L}</span>
-        <span class="lr-items">${WR.LEVEL_UNLOCKS[L].map((u) => `<span class="lr-item">${u.icon} ${esc(u.text)}</span>`).join('')}</span>
+        <span class="lr-items">${WR.LEVEL_UNLOCKS[L].map((u) => `<span class="lr-item" title="${esc((UNLOCK_HOW[u.kind] || [''])[0])}">${u.icon} ${esc(u.text)}</span>`).join('')}</span>
         <span class="lr-xp">${state === 'future' ? WR.levelXp(L) + ' XP' : '✔'}</span>
       </li>`;
     }).join('');
@@ -1197,7 +1256,7 @@
     $('#btn-open').addEventListener('click', play);
     $('#btn-res-again').addEventListener('click', play);
     $('#btn-res-board').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-board'); });
-    $('#btn-res-home').addEventListener('click', () => { show('screen-hub'); maybeDailyGift(); });
+    $('#btn-res-home').addEventListener('click', () => { show('screen-hub'); if (!maybeDailyGift()) setTimeout(maybeHubTour, 300); });
     $('#hub-me').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-character'); });
     $$('[data-go]').forEach((b) => b.addEventListener('click', () => { WR.audio.sfx.click(); show(b.dataset.go); }));
     $$('[data-back]').forEach((b) => b.addEventListener('click', back));
@@ -1283,6 +1342,22 @@
     $('#btn-deep-clean').addEventListener('click', () => WR.Game.deepClean());
     $('#area-clean').addEventListener('click', startClean);
     $('#btn-arrange').addEventListener('click', startArrange);
+    $('#lu-list').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lu-go]');
+      if (!b) return;
+      WR.audio.sfx.click();
+      screenStack.length = 0;
+      show('screen-hub', false);
+      show(b.dataset.luGo);
+    });
+    $('#btn-replay-tips').addEventListener('click', () => {
+      profile.seenTips = {};
+      saveProfile();
+      WR.audio.sfx.click();
+      toast('Mbok Darmi will explain everything again 👵🏽', 'good');
+      show('screen-hub');
+      maybeHubTour();
+    });
     $('#btn-decor-done').addEventListener('click', () => WR.Decor.finish());
     $('#btn-calm').addEventListener('click', () => { WR.audio.sfx.click(); setCalm(!profile.settings.calm); });
     $('#btn-daily-claim').addEventListener('click', claimDaily);
@@ -1297,6 +1372,7 @@
         await WR.db.clear('scores');
         const keep = { name: profile.name, character: profile.character, settings: profile.settings, account: null };
         profile = Object.assign(defaultProfile(), keep, { welcomed: true });
+        WR.Coach.use(profile, () => saveProfile());
         await saveProfile();
         toast('Fresh start! Selamat berjualan 🍜');
         show('screen-hub');
@@ -1330,6 +1406,7 @@
   async function init() {
     buildLights();
     await loadProfile();
+    WR.Coach.use(profile, () => saveProfile());
     const persistent = await WR.db.isPersistent();
     if (!persistent) toast("Storage is unavailable in this browser mode — progress won't be saved.", 'bad');
     WR.audio.setEnabled(profile.settings.sound);
@@ -1344,7 +1421,7 @@
       saveProfile();
       show('screen-character');
       toast('Selamat datang! Create your character 🧑‍🍳');
-    } else maybeDailyGift();
+    } else if (!maybeDailyGift()) setTimeout(maybeHubTour, 600);
     if (WR.leaderboard.publicAvailable()) WR.leaderboard.flushPending().catch(() => {});
     if (loggedIn() && !profile.account.syncedAt) scheduleCloud(3000);
   }

@@ -1614,3 +1614,16 @@ body.decorating .decor-bar { transform: translate(-50%, 0); visibility: visible;
   .decor-top span { order: 3; flex-basis: 100%; }
   .decor-hint { display: none; }
 }
+
+/* ============ v6: Mbok Darmi's tips ============ */
+/* Same look as the tutorial coach, but above every screen. */
+.coach.tipbox { z-index: 80; }
+.coach.tipbox.at-top { top: 76px; }
+.coach.tipbox b, .coach.tipbox .tip-text b { color: var(--red); }
+.tip-spot { z-index: 75; }
+.lu-list li .lu-text { display: flex; flex-direction: column; min-width: 0; }
+.lu-list li .lu-how { margin: 0 !important; font-size: 11px; color: #7a5aa8 !important; white-space: normal !important; font-weight: 800; }
+.lu-go { margin-left: auto; border: 0; background: #8b5cf6; color: #fff; font-weight: 900; font-size: 12px; border-radius: 10px; padding: 6px 10px; box-shadow: 0 3px 0 rgba(0,0,0,.25); white-space: nowrap; cursor: pointer; flex: none; }
+@media (max-width: 760px) {
+  .coach.tipbox.at-top { top: 96px; }
+}

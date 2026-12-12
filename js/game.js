@@ -49,14 +49,15 @@
     const up = profile.upgrades;
     const g = up.g;
     const trayBase = 3 + (g.tray || 0);
+    const fb = WR.decorBonus(profile); // placed furniture and tools
     const stations = WR.menuProducts(profile).map((p, i) => ({
       p,
       idx: i,
       ready: 0,
       cooking: false,
       progress: 0,
-      dur: p.time * Math.pow(WR.PRODUCT_UPGRADES.speed.factor, up.speed[p.id] || 0),
-      price: p.price * (1 + WR.PRODUCT_UPGRADES.price.bonus * (up.price[p.id] || 0)),
+      dur: p.time * Math.pow(WR.PRODUCT_UPGRADES.speed.factor, up.speed[p.id] || 0) * (fb.speed[p.id] || (p.custom && fb.speed.custom) || 1),
+      price: p.price * (1 + WR.PRODUCT_UPGRADES.price.bonus * (up.price[p.id] || 0)) * (1 + fb.cooked),
       cap: trayBase * (p.batch > 1 ? 2 : 1),
       el: null,
       view: {},
@@ -69,7 +70,7 @@
       idx: i,
       ready: Math.min(shelfCap, (profile.shelf && profile.shelf[it.id]) || 0),
       cap: shelfCap,
-      price: it.price,
+      price: it.price * (1 + fb.shelf),
       crate: WR.crateCost(it),
       truck: 0,
       truckDur,
@@ -87,7 +88,7 @@
       b: have[m.b],
       ready: 0,
       cap: WR.MERGE_CAP,
-      price: Math.round((have[m.a].price + have[m.b].price) * WR.MERGE_BONUS),
+      price: Math.round((have[m.a].price + have[m.b].price) * WR.MERGE_BONUS * (1 + fb.merged)),
       el: null,
       view: {},
     }));
@@ -133,9 +134,10 @@
       spawnT: 0.6,
       helperLvl: g.helper || 0,
       helperT: 1,
-      patienceMult: 1 + 0.12 * (g.patience || 0),
+      patienceMult: (1 + 0.12 * (g.patience || 0)) * (1 + fb.patience),
+      stirMult: fb.stir,
       spawnMult: Math.pow(0.9, g.banner || 0),
-      tipMult: 1 + 0.2 * (g.tips || 0),
+      tipMult: 1 + 0.2 * (g.tips || 0) + fb.tips,
       lastTick: Math.ceil(WR.CONFIG.roundSeconds),
       view: {},
     };
@@ -975,7 +977,7 @@
     if (!S || S.phase !== 'playing' || S.paused) return;
     if (st.cooking) {
       // Stirring speeds things up.
-      st.progress = Math.min(0.999, st.progress + 0.07);
+      st.progress = Math.min(0.999, st.progress + 0.07 * (S.stirMult || 1));
       WR.audio.sfx.stir();
       chefGo(st.el, 'cook');
       st.el.classList.remove('stir');
@@ -1604,6 +1606,7 @@
       renderStations();
       renderShelf();
       renderMerges();
+      if (WR.Decor) WR.Decor.render(profile);
       renderSeats();
       renderRace();
       renderChef();
@@ -1626,6 +1629,7 @@
       renderStations();
       renderShelf();
       renderMerges();
+      if (WR.Decor) WR.Decor.render(profile);
       renderSeats();
       renderRace();
       renderChef();
@@ -1645,6 +1649,7 @@
       renderStations();
       renderShelf();
       renderMerges();
+      if (WR.Decor) WR.Decor.render(profile);
       renderSeats();
       renderRace();
       renderChef();

@@ -21,6 +21,8 @@
       character: { face: WR.CHAR_FACES[0], apron: WR.APRONS[0], hat: '' },
       customs: [], // your own dishes: { id, name, emoji, style }
       menuOff: {}, // products you took off today's menu
+      furniture: {}, // furniture & tools owned: { id: count }
+      decor: [], // placed in the warung: { uid, id, x, y }
       shelf: { kerupuk: 6, tehkotak: 6 },
       factory: {},
       dirt: [],
@@ -296,6 +298,7 @@
     'screen-shop': renderShop,
     'screen-shelf': renderShelf,
     'screen-factory': renderFactory,
+    'screen-furniture': renderFurniture,
     'screen-house': renderHouse,
     'screen-levels': renderLevels,
     'screen-character': renderCharacter,
@@ -357,6 +360,10 @@
     const nextSlot = WR.CUSTOM_SLOTS[mine.length];
     $('#factory-sub').textContent = fac ? (mine.length ? `${mine.map((c) => c.emoji).join('')} ${mine.length}/${WR.CUSTOM_MAX} dishes` : 'Make your own dish') : `🔒 Level ${WR.CUSTOM_LEVEL}`;
     $('#badge-factory').textContent = fac && nextSlot && lvl() >= nextSlot.level && profile.coins >= nextSlot.cost ? 'new!' : '';
+    const fb = WR.decorBonus(profile);
+    $('#furniture-sub').textContent = (profile.decor || []).length ? `✨ Cozy ${fb.cozy} · ${(profile.decor || []).length} placed` : 'Decorate & tools';
+    const cheap = WR.FURNITURE.some((f) => lvl() >= f.level && profile.coins >= f.cost && ((profile.furniture || {})[f.id] || 0) < f.max);
+    $('#badge-furniture').textContent = !(profile.decor || []).length && cheap ? 'new!' : '';
     const nu = nextUnlock();
     const mess = (profile.dirt || []).length;
     const cleanPct = Math.max(0, 100 - 7 * mess);
@@ -536,6 +543,7 @@
   async function play() {
     if (starting || WR.Game.running) return;
     if (WR.Game.cleaning) finishClean();
+    if (WR.Decor.arranging) WR.Decor.finish();
     starting = true;
     WR.audio.unlock();
     if (!profile.name) {
@@ -892,6 +900,41 @@
     }).join('');
   }
 
+  // ---------------------------------------------------------------- furniture store
+  function renderFurniture() {
+    const b = WR.decorBonus(profile);
+    const tools = WR.FURNITURE.filter((f) => f.kind === 'tool' && (profile.decor || []).some((d) => d.id === f.id));
+    $('#furn-summary').innerHTML = `<span>✨ Cozy <b>${b.cozy}</b>: customers wait <b>${Math.round(b.patience * 100)}%</b> longer</span><span>🧰 Working tools: ${tools.length ? tools.map((f) => f.emoji).join(' ') : 'none yet'}</span>`;
+    const card = (f) => {
+      const owned = (profile.furniture || {})[f.id] || 0;
+      const store = WR.Decor.inStorage(profile, f.id);
+      const what = f.kind === 'tool' ? f.desc : `✨ +${f.cozy} cozy`;
+      const locked = lvl() < f.level;
+      const right = owned >= f.max ? `<span class="maxed">${f.max > 1 ? `OWNED ${owned}/${f.max}` : 'OWNED'}</span>` : buyBtn('furn:' + f.id, f.cost, owned ? `Buy another (${owned}/${f.max})` : 'Buy', f.level);
+      return `<div class="shop-item ${locked ? 'locked' : ''}">
+        <div class="si-emoji">${f.emoji}${locked ? '<span class="lock">🔒</span>' : ''}</div>
+        <div class="si-body">
+          <div class="si-title">${f.name}${owned ? ` <small>${store > 0 ? `📦 ${store} not placed` : '✔ placed'}</small>` : ''}</div>
+          <div class="si-desc">${what}</div>
+          ${right}
+        </div></div>`;
+    };
+    $('#furn-tools').innerHTML = WR.FURNITURE.filter((f) => f.kind === 'tool').map(card).join('');
+    $('#furn-decor').innerHTML = WR.FURNITURE.filter((f) => f.kind === 'decor').map(card).join('');
+  }
+
+  function startArrange() {
+    if (WR.Game.running || WR.Game.cleaning) return;
+    WR.audio.unlock();
+    WR.audio.sfx.click();
+    hideScreens();
+    WR.Game.preview(profile);
+    WR.Decor.arrange(profile, {
+      onChange: () => saveProfile(),
+      onDone: () => { saveProfile(); show('screen-furniture'); WR.Game.preview(profile); },
+    });
+  }
+
   // ---------------------------------------------------------------- house
   function renderHouse() {
     const h = WR.HOUSES[profile.house];
@@ -1007,6 +1050,17 @@
         up.owned[c.id] = true;
         editing = i;
         menuRoom(c.id);
+      };
+    } else if (kind === 'furn') {
+      const f = WR.FURNITURE.find((x) => x.id === id);
+      const owned = (profile.furniture || {})[id] || 0;
+      if (!f || owned >= f.max) return;
+      cost = f.cost; needLevel = f.level;
+      label = `${f.emoji} ${f.name} is in your warung! Move it with 🛠️ Arrange`;
+      apply = () => {
+        profile.furniture = profile.furniture || {};
+        profile.furniture[id] = owned + 1;
+        WR.Decor.autoPlace(profile, id);
       };
     } else if (kind === 'house') {
       const i = Number(id);
@@ -1228,6 +1282,8 @@
     $('#btn-reopen').addEventListener('click', () => WR.Game.setClosed(false));
     $('#btn-deep-clean').addEventListener('click', () => WR.Game.deepClean());
     $('#area-clean').addEventListener('click', startClean);
+    $('#btn-arrange').addEventListener('click', startArrange);
+    $('#btn-decor-done').addEventListener('click', () => WR.Decor.finish());
     $('#btn-calm').addEventListener('click', () => { WR.audio.sfx.click(); setCalm(!profile.settings.calm); });
     $('#btn-daily-claim').addEventListener('click', claimDaily);
     $('#lucky-boxes').addEventListener('click', (e) => { const b = e.target.closest('[data-box]'); if (b) openBox(Number(b.dataset.box)); });
@@ -1263,6 +1319,7 @@
         return;
       }
       if (WR.Game.cleaning) { if (k === 'escape' || k === 'enter') finishClean(); return; }
+      if (WR.Decor.arranging) { if (k === 'escape' || k === 'enter') WR.Decor.finish(); return; }
       if (k === 'escape' && screenStack.length) back();
     });
 

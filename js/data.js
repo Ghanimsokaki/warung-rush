@@ -164,6 +164,65 @@ WR.MERGES = [
   { id: 'marges',  name: 'Martabak Es Krim', emoji: '🍨', a: 'martabak', b: 'eskrim',   level: 24 },
 ];
 
+// ---------------------------------------------------------------- furniture & tools
+// Bought at the Toko Perabot (furniture store) and placed anywhere in your warung.
+// They only work while placed. Decor makes the warung cozy (customers wait longer);
+// tools help in the kitchen. size = emoji size in px.
+WR.FURNITURE = [
+  // decor: cozy points
+  { id: 'plant',    kind: 'decor', emoji: '🪴', name: 'Potted Plant',     cost: 90,   level: 1,  max: 4, cozy: 1, size: 34 },
+  { id: 'flowers',  kind: 'decor', emoji: '💐', name: 'Flower Vase',      cost: 120,  level: 1,  max: 3, cozy: 1, size: 28 },
+  { id: 'lantern',  kind: 'decor', emoji: '🏮', name: 'Red Lantern',      cost: 150,  level: 2,  max: 4, cozy: 2, size: 32 },
+  { id: 'flag',     kind: 'decor', emoji: '🎏', name: 'Umbul-umbul',      cost: 180,  level: 3,  max: 3, cozy: 2, size: 34 },
+  { id: 'chair',    kind: 'decor', emoji: '🪑', name: 'Rattan Chair',     cost: 220,  level: 3,  max: 4, cozy: 2, size: 34 },
+  { id: 'painting', kind: 'decor', emoji: '🖼️', name: 'Painting',         cost: 260,  level: 4,  max: 3, cozy: 2, size: 32 },
+  { id: 'catbed',   kind: 'decor', emoji: '🐈', name: 'Warung Cat',       cost: 400,  level: 6,  max: 1, cozy: 3, size: 34 },
+  { id: 'tree',     kind: 'decor', emoji: '🌴', name: 'Palm Tree',        cost: 450,  level: 7,  max: 2, cozy: 3, size: 46 },
+  { id: 'sofa',     kind: 'decor', emoji: '🛋️', name: 'Sofa',             cost: 650,  level: 8,  max: 2, cozy: 4, size: 44 },
+  { id: 'aquarium', kind: 'decor', emoji: '🐠', name: 'Aquarium',         cost: 900,  level: 10, max: 1, cozy: 5, size: 38 },
+  { id: 'tv',       kind: 'decor', emoji: '📺', name: 'TV for Football',  cost: 1500, level: 12, max: 1, cozy: 5, size: 40 },
+  { id: 'statue',   kind: 'decor', emoji: '🗿', name: 'Stone Statue',     cost: 1200, level: 14, max: 1, cozy: 6, size: 42 },
+  { id: 'bajaj',    kind: 'decor', emoji: '🛺', name: 'Painted Bajaj',    cost: 2000, level: 18, max: 1, cozy: 7, size: 46 },
+  { id: 'fountain', kind: 'decor', emoji: '⛲', name: 'Fountain',         cost: 2600, level: 20, max: 1, cozy: 8, size: 48 },
+  { id: 'disco',    kind: 'decor', emoji: '🪩', name: 'Disco Ball',       cost: 3200, level: 25, max: 1, cozy: 9, size: 38 },
+  // tools: kitchen bonuses
+  { id: 'kettle',   kind: 'tool', emoji: '🫖', name: 'Big Kettle',        cost: 300,  level: 2,  max: 1, size: 32, desc: 'Es Teh & Kopi cook 20% faster', speed: { esteh: 0.8, kopi: 0.8 } },
+  { id: 'wok',      kind: 'tool', emoji: '🍳', name: 'Big Wok',           cost: 450,  level: 4,  max: 1, size: 32, desc: 'Gorengan & Martabak cook 20% faster', speed: { gorengan: 0.8, martabak: 0.8 } },
+  { id: 'knife',    kind: 'tool', emoji: '🔪', name: 'Chef Knife',        cost: 350,  level: 5,  max: 1, size: 28, desc: 'Stirring works 50% better', stir: 1.5 },
+  { id: 'bell',     kind: 'tool', emoji: '🛎️', name: 'Service Bell',      cost: 400,  level: 6,  max: 1, size: 28, desc: 'Tips are 15% bigger', tips: 0.15 },
+  { id: 'spices',   kind: 'tool', emoji: '🧂', name: 'Spice Rack',        cost: 800,  level: 8,  max: 1, size: 30, desc: 'Cooked food sells for 8% more', cooked: 0.08 },
+  { id: 'ricecook', kind: 'tool', emoji: '🍚', name: 'Rice Cooker',       cost: 600,  level: 10, max: 1, size: 32, desc: 'Nasi Goreng & Mie cook 20% faster', speed: { nasgor: 0.8, mie: 0.8 } },
+  { id: 'tray',     kind: 'tool', emoji: '🧺', name: 'Serving Basket',    cost: 700,  level: 11, max: 1, size: 30, desc: 'Merged dishes sell for 12% more', merged: 0.12 },
+  { id: 'fridge',   kind: 'tool', emoji: '🧊', name: 'Cold Fridge',       cost: 1100, level: 13, max: 1, size: 34, desc: 'Shelf goods sell for 15% more', shelf: 0.15 },
+  { id: 'grill',    kind: 'tool', emoji: '♨️', name: 'Charcoal Fan',      cost: 900,  level: 16, max: 1, size: 30, desc: 'Sate & your own dishes cook 20% faster', speed: { sate: 0.8, custom: 0.8 } },
+  { id: 'fan',      kind: 'tool', emoji: '🌀', name: 'Standing Fan',      cost: 1400, level: 15, max: 1, size: 32, desc: 'Customers wait 10% longer', patience: 0.1 },
+];
+WR.COZY_STEP = 0.01;  // +1% patience per cozy point
+WR.COZY_MAX = 0.3;    // up to +30%
+
+/** What the placed furniture does. Only placed items count. */
+WR.decorBonus = function (profile) {
+  const b = { cozy: 0, patience: 0, tips: 0, cooked: 0, merged: 0, shelf: 0, stir: 1, speed: {} };
+  const placed = (profile && profile.decor) || [];
+  const seenTool = new Set();
+  for (const d of placed) {
+    const f = WR.FURNITURE.find((x) => x.id === d.id);
+    if (!f) continue;
+    if (f.kind === 'decor') { b.cozy += f.cozy; continue; }
+    if (seenTool.has(f.id)) continue;
+    seenTool.add(f.id);
+    if (f.speed) for (const [id, m] of Object.entries(f.speed)) b.speed[id] = (b.speed[id] || 1) * m;
+    if (f.stir) b.stir *= f.stir;
+    b.tips += f.tips || 0;
+    b.cooked += f.cooked || 0;
+    b.merged += f.merged || 0;
+    b.shelf += f.shelf || 0;
+    b.patience += f.patience || 0;
+  }
+  b.patience += Math.min(WR.COZY_MAX, b.cozy * WR.COZY_STEP);
+  return b;
+};
+
 // ---------------------------------------------------------------- events
 // Random things that happen during a day. Each unlocks at a player level.
 WR.EVENTS = [
@@ -246,6 +305,8 @@ WR.LEVEL_UNLOCKS = (function () {
   const em = (id) => ([...WR.PRODUCTS, ...WR.SHELF].find((p) => p.id === id) || {}).emoji;
   WR.MERGES.forEach((m) => add(m.level, m.emoji, `Food merge: ${m.name} (${em(m.a)}+${em(m.b)})`, 'merge'));
   WR.SPECIALS.forEach((c) => c.level > 1 && add(c.level, c.face, `New customer: ${c.name} (${c.tag.toLowerCase().replace('!', '')})`, 'customer'));
+  add(1, '🛋️', 'Furniture store: decorate your warung and buy kitchen tools', 'furniture');
+  WR.FURNITURE.forEach((f) => f.level > 1 && f.kind === 'tool' && add(f.level, f.emoji, `Tool: ${f.name} (${f.desc.toLowerCase()})`, 'furniture'));
   for (let L = 2; L <= WR.MAX_LEVEL; L++) if (!map[L]) add(L, '🌟', `Reputation: +${WR.REPUTATION_STEP * 100}% coins`, 'rep');
   return map;
 })();

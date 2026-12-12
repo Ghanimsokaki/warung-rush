@@ -109,6 +109,12 @@
       <button class="btn btn-primary" id="btn-clean-done">✔ Done</button>
     </div>
 
+    <div class="decor-bar" id="decor-bar">
+      <div class="decor-top"><b>🛠️ Arrange your warung</b><span id="decor-cozy"></span><button class="btn btn-primary" id="btn-decor-done">✔ Done</button></div>
+      <p class="decor-hint" id="decor-hint"></p>
+      <div class="decor-tray" id="decor-tray"></div>
+    </div>
+
     <div class="rush-banner" id="rush-banner">🔥 RUSH HOUR! 🔥<small>Customers pay x1.5</small></div>
     <div class="rush-banner event-banner" id="event-banner"></div>
     <div class="countdown" id="countdown"></div>
@@ -154,6 +160,7 @@
           <button class="area" data-go="screen-shelf"><span class="area-e">🗄️</span><b>Shelf</b><small>Stock &amp; cargo</small><span class="area-badge warn" id="badge-shelf"></span></button>
           <button class="area" data-go="screen-factory"><span class="area-e">🏭</span><b>Factory</b><small id="factory-sub">Make your own product</small><span class="area-badge" id="badge-factory"></span></button>
           <button class="area" data-go="screen-house"><span class="area-e" id="area-house">⛺</span><b>House</b><small id="house-sub">Your home</small><span class="area-badge" id="badge-house"></span></button>
+          <button class="area" data-go="screen-furniture"><span class="area-e">🛋️</span><b>Furniture</b><small id="furniture-sub">Decorate &amp; tools</small><span class="area-badge" id="badge-furniture"></span></button>
           <button class="area" id="area-clean"><span class="area-e">🧹</span><b>Clean up</b><small id="clean-sub">Sparkling clean</small><span class="area-badge warn" id="badge-clean"></span></button>
           <button class="area" data-go="screen-character"><span class="area-e">🧑‍🍳</span><b>Character</b><small>Look &amp; name</small></button>
           <button class="area" data-go="screen-levels"><span class="area-e">⭐</span><b>Levels</b><small id="levels-sub">Next unlock</small></button>
@@ -246,6 +253,28 @@
         </div>
         <div class="btn-row">
           <button class="btn btn-ghost" data-back>← Back</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FURNITURE STORE ============ -->
+    <section class="screen hidden" id="screen-furniture">
+      <div class="card shop-card">
+        <div class="card-head">
+          <h2>🛋️ Toko Perabot <small class="sub">furniture &amp; kitchen tools</small></h2>
+          <div class="wallet wallet-lg">🪙 <b class="coins-now">0</b></div>
+        </div>
+        <p class="card-note">Buy things for your warung, then <b>place them anywhere</b> you like. <b>Decor</b> makes your warung cozy, so customers wait longer. <b>Tools</b> help in the kitchen. Things only work while they are placed in your warung.</p>
+        <div class="furn-summary" id="furn-summary"></div>
+        <div class="shop-scroll">
+          <h3>🧰 Kitchen tools <small>one of each, each one helps a different way</small></h3>
+          <div class="shop-grid" id="furn-tools"></div>
+          <h3>🪴 Decor <small>every cozy point = customers wait 1% longer (up to 30%)</small></h3>
+          <div class="shop-grid" id="furn-decor"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" data-back>← Back</button>
+          <button class="btn btn-teal" id="btn-arrange">🛠️ Arrange my warung</button>
         </div>
       </div>
     </section>
@@ -450,6 +479,7 @@
   <script src="js/db.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/leaderboard.js"></script>
+  <script src="js/decor.js"></script>
   <script src="js/game.js"></script>
   <script src="js/main.js"></script>
 </body>

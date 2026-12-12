@@ -426,23 +426,82 @@
       </div>
     </section>
 
-    <!-- ============ ADMIN (moderation, admin accounts only) ============ -->
+    <!-- ============ ADMIN (admin accounts only) ============ -->
     <section class="screen hidden" id="screen-admin">
       <div class="card board-card admin-card">
         <div class="card-head">
-          <h2>🛡️ Admin <small class="sub">public leaderboard</small></h2>
+          <h2>🛡️ Admin</h2>
           <button class="btn btn-ghost" id="btn-admin-refresh">🔄 Refresh</button>
         </div>
-        <p class="card-note"><b>Remove</b> takes a day off the leaderboard; the player can post again. <b>Ban</b> removes it and stops that account from posting. Neither touches the player's save.</p>
-        <form class="admin-ban-row" id="admin-ban-form" autocomplete="off">
-          <input id="admin-ban-name" maxlength="16" placeholder="Player name" autocomplete="off" />
-          <button class="btn btn-red" type="submit">🚫 Ban</button>
-        </form>
+        <div class="tabs admin-tabs" role="tablist">
+          <button class="tab active" data-atab="stats" role="tab">📊 Stats</button>
+          <button class="tab" data-atab="board" role="tab">🏆 Board</button>
+          <button class="tab" data-atab="give" role="tab">🎁 Give</button>
+          <button class="tab" data-atab="me" role="tab">🧪 Test</button>
+        </div>
         <p class="admin-msg" id="admin-msg" role="status"></p>
-        <h3>🏆 On the leaderboard <small id="admin-count"></small></h3>
-        <ol class="admin-list" id="admin-list"></ol>
-        <h3>🚫 Banned players</h3>
-        <ol class="admin-list" id="admin-bans"></ol>
+        <div class="admin-scroll">
+          <div class="admin-pane" data-apane="stats"><div id="admin-stats"></div></div>
+
+          <div class="admin-pane hidden" data-apane="board">
+            <p class="card-note"><b>Remove</b> takes a day off the leaderboard; the player can post again. <b>Ban</b> removes it and stops that account from posting. Neither touches the player's save.</p>
+            <form class="admin-ban-row" id="admin-ban-form" autocomplete="off">
+              <input id="admin-ban-name" maxlength="16" placeholder="Player name" autocomplete="off" />
+              <button class="btn btn-red" type="submit">🚫 Ban</button>
+            </form>
+            <h3>🏆 On the leaderboard <small id="admin-count"></small></h3>
+            <ol class="admin-list" id="admin-list"></ol>
+            <h3>🚫 Banned players</h3>
+            <ol class="admin-list" id="admin-bans"></ol>
+          </div>
+
+          <div class="admin-pane hidden" data-apane="give">
+            <h3>🎁 Send a gift</h3>
+            <p class="card-note">The player gets it the next time they open the game while logged in. You can send one to yourself too.</p>
+            <form class="admin-form" id="admin-gift-form" autocomplete="off">
+              <label><span>Player</span><input id="gift-name" maxlength="16" placeholder="Player name" autocomplete="off" /></label>
+              <label><span>🪙 Coins</span><input id="gift-coins" type="number" min="0" max="1000000" inputmode="numeric" placeholder="0" /></label>
+              <label><span>⭐ XP</span><input id="gift-xp" type="number" min="0" max="100000" inputmode="numeric" placeholder="0" /></label>
+              <label><span>Message</span><input id="gift-note" maxlength="80" placeholder="Optional" /></label>
+              <button class="btn btn-primary" type="submit">🎁 Send gift</button>
+            </form>
+            <h3>🏆 Set a leaderboard score</h3>
+            <p class="card-note">Replaces that player's day on the public leaderboard (up to 999 customers). Normal players can serve at most 150 in a day.</p>
+            <form class="admin-form" id="admin-score-form" autocomplete="off">
+              <label><span>Player</span><input id="score-name" maxlength="16" placeholder="Player name" autocomplete="off" /></label>
+              <label><span>👥 Customers</span><input id="score-served" type="number" min="1" max="999" inputmode="numeric" placeholder="0" /></label>
+              <label><span>🪙 Coins</span><input id="score-coins" type="number" min="0" max="9999999" inputmode="numeric" placeholder="0" /></label>
+              <div class="btn-row">
+                <button class="btn btn-teal" type="button" id="btn-score-top">👑 Make #1</button>
+                <button class="btn btn-primary" type="submit">✔ Set score</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="admin-pane hidden" data-apane="me">
+            <p class="card-note">Free things for your own warung on this device, for testing. <b id="self-now"></b></p>
+            <h3>🪙 Free coins</h3>
+            <div class="btn-row admin-self">
+              <button class="btn btn-primary" data-self="coins" data-n="1000">+1,000 🪙</button>
+              <button class="btn btn-primary" data-self="coins" data-n="10000">+10,000 🪙</button>
+              <button class="btn btn-primary" data-self="coins" data-n="100000">+100,000 🪙</button>
+            </div>
+            <h3>⭐ Level</h3>
+            <div class="admin-ban-row">
+              <input id="self-level" type="number" min="1" max="30" inputmode="numeric" />
+              <button class="btn btn-teal" data-self="level">Set level</button>
+            </div>
+            <h3>🧰 Free unlocks</h3>
+            <div class="btn-row admin-self">
+              <button class="btn btn-teal" data-self="unlock">🔓 Unlock all food &amp; goods for my level</button>
+              <button class="btn btn-teal" data-self="upgrades">⬆️ Max shop upgrades</button>
+              <button class="btn btn-teal" data-self="shelf">📦 Fill the shelf</button>
+              <button class="btn btn-teal" data-self="clean">✨ Clean the warung</button>
+            </div>
+            <h3>🧪 Test mode</h3>
+            <label class="admin-toggle"><input type="checkbox" id="self-test" /> <span>My days don't go on the public leaderboard</span></label>
+          </div>
+        </div>
         <div class="btn-row">
           <button class="btn btn-ghost" data-back>← Back</button>
         </div>

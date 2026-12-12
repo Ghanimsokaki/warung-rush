@@ -24,6 +24,8 @@ function fakeRedis() {
       case 'HSET': h.set(a[1], a[2]); return 1;
       case 'ZREM': return z.delete(a[1]) ? 1 : 0;
       case 'HDEL': return h.delete(a[1]) ? 1 : 0;
+      case 'SCAN': { const re = new RegExp('^' + a[2].replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$'); return ['0', [...kv.keys()].filter((k) => re.test(k))]; }
+      case 'MGET': return a.map((k) => (kv.has(k) ? kv.get(k) : null));
       case 'HMGET': return a.slice(1).map((k) => (h.has(k) ? h.get(k) : null));
       default: throw new Error('unknown ' + cmd);
     }
@@ -211,5 +213,72 @@ for (const [name, make] of Object.entries(backends)) {
     r = await api.account('POST', { action: 'admin-unban', uid: budi.uid }, auth(admin.token));
     assert.deepEqual(r.body.bans, []);
     assert.equal((await api.scores('POST', { served: 30, coins: 1 }, auth(budi.token))).status, 201);
+  });
+}
+
+for (const [name, make] of Object.entries(backends)) {
+  test(`${name}: admin analytics, gifts and setting a leaderboard score`, async () => {
+    const store = make();
+    const api = createApi(store, { secret: 'test-secret', postCooldownMs: 0, admins: 'ghanim' });
+    const auth = (t) => ({ authorization: 'Bearer ' + t });
+    const sign = async (n, ip, profile) => (await api.account('POST', { action: 'signup', name: n, password: 'rahasia1', profile }, {}, ip)).body;
+    const admin = await sign('Ghanim', '1.1.1.1', { level: 30, day: 40, coins: 5, stats: { rounds: 39, totalServed: 900, totalCoins: 8000, bestServed: 44 }, settings: { lang: 'id' } });
+    const budi = await sign('Budi', '2.2.2.2', { level: 7, day: 10, coins: 120, character: { face: '👳🏽' }, stats: { rounds: 9, totalServed: 150, totalCoins: 900, bestServed: 25 } });
+    await sign('Bu Sri', '3.3.3.3');
+    await api.scores('POST', { served: 20, coins: 5 }, auth(budi.token));
+    // ban someone so moderation data exists (it must not count as a player)
+    await api.account('POST', { action: 'admin-ban', name: 'Bu Sri' }, auth(admin.token));
+
+    // analytics
+    assert.equal((await api.account('POST', { action: 'admin-stats' }, auth(budi.token))).status, 403);
+    let r = await api.account('POST', { action: 'admin-stats' }, auth(admin.token));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const st = r.body.stats;
+    assert.equal(st.players, 3);
+    assert.equal(st.new7, 3);
+    assert.equal(st.active1, 3);
+    assert.equal(st.days, 48);
+    assert.equal(st.served, 1050);
+    assert.equal(st.best, 44);
+    assert.equal(st.onBoard, 1);
+    assert.equal(st.banned, 1);
+    assert.equal(st.signups[13], 3);
+    assert.deepEqual(st.levels, [1, 1, 0, 0, 0, 1]);
+    assert.equal(st.langs.id, 1);
+    assert.equal(st.topLevel[0].name, 'Ghanim');
+    assert.ok(!JSON.stringify(st).includes('hash'), 'no password data');
+
+    // gifts: queued on the account, survive a cloud save, claimed once
+    assert.equal((await api.account('POST', { action: 'admin-gift', name: 'Budi', coins: 500 }, auth(budi.token))).status, 403);
+    assert.equal((await api.account('POST', { action: 'admin-gift', name: 'Budi' }, auth(admin.token))).status, 400);
+    assert.equal((await api.account('POST', { action: 'admin-gift', name: 'Nobody', coins: 5 }, auth(admin.token))).status, 404);
+    r = await api.account('POST', { action: 'admin-gift', name: 'budi', coins: 500, xp: 40, note: 'Selamat <b>!' }, auth(admin.token));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.to, 'Budi');
+    await api.account('POST', { action: 'admin-gift', name: 'Budi', coins: 9e9 }, auth(admin.token));
+    await api.account('POST', { action: 'save', profile: { level: 8, character: { face: '👳🏽' } } }, auth(budi.token), '2.2.2.2');
+    r = await api.account('GET', null, auth(budi.token));
+    assert.equal(r.body.gifts.length, 2);
+    assert.deepEqual(r.body.gifts.map((g) => g.coins), [500, 1000000], 'coins capped');
+    assert.equal(r.body.gifts[0].note, 'Selamat b!', 'no markup in notes');
+    assert.equal(r.body.gifts[0].from, 'Ghanim');
+    r = await api.account('POST', { action: 'claim-gifts', ids: [r.body.gifts[0].id] }, auth(budi.token));
+    assert.equal(r.body.gifts.length, 1);
+    assert.equal((await api.account('GET', null, auth(budi.token))).body.gifts.length, 1);
+
+    // set score: puts any player at the top, beyond the normal limit
+    assert.equal((await api.account('POST', { action: 'admin-setscore', name: 'Budi', served: 999 }, auth(budi.token))).status, 403);
+    r = await api.account('POST', { action: 'admin-setscore', name: 'Ghanim', served: 300, coins: 4000 }, auth(admin.token));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.scores.map((x) => [x.name, x.served]), [['Ghanim', 300], ['Budi', 20]]);
+    assert.equal(r.body.scores[0].level, 30);
+    r = await api.account('POST', { action: 'admin-setscore', name: 'Budi', served: 5000, coins: 1 }, auth(admin.token));
+    assert.deepEqual(r.body.scores.map((x) => [x.name, x.served]), [['Budi', 999], ['Ghanim', 300]], 'capped at 999, one entry each');
+    assert.equal(r.body.scores[0].face, '👳🏽');
+    assert.equal((await api.account('POST', { action: 'admin-setscore', name: 'Budi', served: 0 }, auth(admin.token))).status, 400);
+    // a normal (worse) day afterwards keeps the set score
+    r = await api.scores('POST', { served: 30, coins: 9 }, auth(budi.token));
+    assert.equal(r.body.entry.served, 999);
+    assert.deepEqual((await api.scores('GET', null, {})).body.scores.map((x) => x.name), ['Budi', 'Ghanim']);
   });
 }

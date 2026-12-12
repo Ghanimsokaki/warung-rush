@@ -112,14 +112,22 @@ Login tokens are signed with `AUTH_SECRET` if set; otherwise with a key derived 
 or a random key saved in `data/secret.key` (Node).
 
 **Admins.** The account `ghanim` (any letter case) is the admin. Set `ADMIN_ACCOUNTS="name1,name2"` on the server
-to change that list. A logged-in admin sees **🛡️ Admin panel** on the account screen. There they can:
+to change that list. A logged-in admin sees **🛡️ Admin panel** on the account screen, with four tabs:
 
-- **Remove** a day from the public leaderboard. The player can post again.
-- **Ban** a player, from the list or by name. This removes their day and blocks posting until they are unbanned.
-  Bans never touch a player's account or save.
+- **📊 Stats**: analytics built from every account's cloud save. It shows players, new and active players,
+  days played, customers served, coins, levels, languages and sign-ups over the last 14 days. Guests who never
+  log in are not counted.
+- **🏆 Board**: remove a day, ban or unban a player, put a player at **#1**, or send them a gift. Bans block
+  leaderboard posts only; the player's account and save are never touched.
+- **🎁 Give**: send coins and XP with an optional message to any player, the admin included. The gift waits on the
+  account and is added the next time that player opens the game logged in. This tab can also set any player's
+  leaderboard score, up to 999 customers.
+- **🧪 Test**: free coins, set your level, unlock food and goods, max shop upgrades, fill the shelf, clean up. **Test
+  mode** keeps your own days off the public leaderboard.
 
-The API actions are `admin-board`, `admin-remove { uid }`, `admin-ban { uid | name }` and `admin-unban { uid }`, sent
-to `POST /api/account` with an admin's token.
+The API actions are `admin-board`, `admin-stats`, `admin-remove { uid }`, `admin-ban { uid | name }`,
+`admin-unban { uid }`, `admin-gift { name, coins, xp, note }` and `admin-setscore { name, served, coins }`. They
+are sent to `POST /api/account` with an admin's token. Players collect gifts with `claim-gifts { ids }`.
 
 ### Deploy on Vercel
 

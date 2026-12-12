@@ -123,6 +123,7 @@
   }
   function setAccount(acct) {
     profile.account = acct;
+    meChecked = 0;
     saveProfile(true);
     renderAccountChip();
   }
@@ -137,7 +138,13 @@
     if (!loggedIn() || !WR.account.available() || Date.now() - meChecked < 30000) return;
     meChecked = Date.now();
     try {
-      const r = await WR.account.me(profile.account.token);
+      const token = profile.account.token;
+      const r = await WR.account.me(token);
+      if (r.gifts && r.gifts.length && !WR.Game.running && loggedIn() && profile.account.token === token) {
+        applyGifts(r.gifts);
+        WR.account.claimGifts(token, r.gifts.map((g) => g.id)).catch(() => {});
+      }
+      if (!loggedIn()) return;
       if (!!r.admin !== !!profile.account.admin) {
         profile.account.admin = !!r.admin;
         saveProfile(true);
@@ -149,7 +156,7 @@
 
   /** Put your best day on the public board (the server keeps the better one). */
   async function postBestDay() {
-    if (!loggedIn() || !profile.bestDay || !(profile.bestDay.served > 0)) return null;
+    if (!loggedIn() || profile.settings.testMode || !profile.bestDay || !(profile.bestDay.served > 0)) return null;
     const res = await WR.leaderboard.submitPublic(profile.bestDay, profile.account.token);
     if (res.ok && res.id) WR.onPublicIds([res.id]);
     return res;
@@ -232,6 +239,7 @@
     profile = normalizeProfile(saved);
     profile.settings = Object.assign({}, saved.settings || {}, { lang: keepSettings.lang || (saved.settings || {}).lang });
     profile.account = acct;
+    meChecked = 0;
     profile.welcomed = true;
     WR.Coach.use(profile, () => saveProfile());
     saveProfile(true);
@@ -330,14 +338,16 @@
   // ---------------------------------------------------------------- admin panel
   let adminData = null;
   let adminBusy = false;
+  let adminTab = 'stats';
   const adminMsg = (m, bad) => { const el = $('#admin-msg'); el.textContent = m || ''; el.classList.toggle('bad', !!bad); };
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US');
   async function adminCall(action, data) {
     if (adminBusy) return null;
     adminBusy = true;
     try {
       const r = await WR.account.admin(profile.account.token, action, data);
-      adminData = r;
-      drawAdmin();
+      if (r.scores) { adminData = r; drawAdmin(); }
+      if (r.stats) drawStats(r.stats);
       return r;
     } catch (err) {
       if (err.status === 403) { profile.account.admin = false; saveProfile(true); renderAccountChip(); }
@@ -353,12 +363,19 @@
     if (screenStack[screenStack.length - 1] === 'screen-admin') screenStack.pop();
     $$('.screen').forEach((el) => el.classList.toggle('hidden', el.id !== 'screen-admin'));
   }
-  function renderAdmin() {
+  function setAdminTab(tab) {
+    adminTab = tab;
+    $$('[data-atab]').forEach((t) => t.classList.toggle('active', t.dataset.atab === tab));
+    $$('[data-apane]').forEach((p) => p.classList.toggle('hidden', p.dataset.apane !== tab));
+    if (tab === 'me') drawSelf();
+  }
+  async function renderAdmin() {
     if (!isAdmin()) { show('screen-hub'); return; }
+    setAdminTab(adminTab);
     adminMsg('Loading…');
-    $('#admin-list').innerHTML = '';
-    $('#admin-bans').innerHTML = '';
-    adminCall('board').then((r) => { if (r) adminMsg(''); });
+    const a = await adminCall('board');
+    const b = await adminCall('stats');
+    if (a && b) adminMsg('');
   }
   function drawAdmin() {
     const d = adminData || { scores: [], bans: [] };
@@ -366,7 +383,9 @@
     const myUid = profile.account && profile.account.uid;
     $('#admin-list').innerHTML = d.scores.length
       ? d.scores.map((s, i) => `<li><span class="ad-rank">#${i + 1}</span><span class="ad-who"><b data-noi18n>${esc(s.face || '🧑🏽')} ${esc(s.name)}</b><small>👥 ${s.served} · 🪙 ${s.coins} · 📅 ${s.day || 1} · ${new Date(s.date).toLocaleDateString()}</small></span>`
-        + `<span class="ad-btns"><button class="btn btn-ghost" data-admin="remove" data-uid="${esc(s.uid)}" data-name="${esc(s.name)}">Remove</button>`
+        + `<span class="ad-btns">${i ? `<button class="btn btn-primary" data-admin="top" data-name="${esc(s.name)}" title="Put this player at #1">👑 #1</button>` : ''}`
+        + `<button class="btn btn-teal" data-admin="gift" data-name="${esc(s.name)}" title="Send a gift">🎁</button>`
+        + `<button class="btn btn-ghost" data-admin="remove" data-uid="${esc(s.uid)}" data-name="${esc(s.name)}">Remove</button>`
         + (s.uid === myUid ? '' : `<button class="btn btn-red" data-admin="ban" data-uid="${esc(s.uid)}" data-name="${esc(s.name)}">Ban</button>`) + '</span></li>').join('')
       : '<li class="ad-empty">The leaderboard is empty.</li>';
     $('#admin-bans').innerHTML = d.bans.length
@@ -374,7 +393,78 @@
         + `<span class="ad-btns"><button class="btn btn-teal" data-admin="unban" data-uid="${esc(b.uid)}" data-name="${esc(b.name)}">Unban</button></span></li>`).join('')
       : '<li class="ad-empty">Nobody is banned.</li>';
   }
+  function drawStats(st) {
+    const card = (icon, n, label) => `<div class="as-card"><span>${icon}</span><b>${typeof n === 'number' ? fmt(n) : n}</b><small>${label}</small></div>`;
+    const maxLv = Math.max(1, ...st.levels);
+    const maxSu = Math.max(1, ...st.signups);
+    const ago = (t) => timeAgo(t);
+    const langs = Object.entries(st.langs || {}).map(([k, v]) => `${k === 'id' ? '🇮🇩' : '🇬🇧'} ${v}`).join(' · ') || '-';
+    $('#admin-stats').innerHTML = `
+      <div class="as-grid">
+        ${card('👤', st.players, 'Players with an account')}
+        ${card('✨', st.new7, 'New this week')}
+        ${card('🟢', st.active1, 'Played today')}
+        ${card('📅', st.active7, 'Played this week')}
+        ${card('🍜', st.days, 'Days played')}
+        ${card('👥', st.served, 'Customers served')}
+        ${card('🪙', st.coins, 'Coins earned')}
+        ${card('⭐', st.avgLevel, 'Average level')}
+        ${card('🏅', st.best, 'Best day (customers)')}
+        ${card('🏆', st.onBoard, 'On the leaderboard')}
+        ${card('🚫', st.banned, 'Banned')}
+        ${card('🌐', langs, 'Language')}
+      </div>
+      <h3>📈 New players, last 14 days</h3>
+      <div class="as-bars">${st.signups.map((v, i) => `<i style="height:${Math.round((v / maxSu) * 100)}%" title="${v}"><em>${v || ''}</em></i>`).join('')}</div>
+      <h3>⭐ Players by level</h3>
+      <div class="as-levels">${st.levels.map((v, i) => `<div><span>Lv ${i * 5 + 1}–${i * 5 + 5}</span><i><b style="width:${Math.round((v / maxLv) * 100)}%"></b></i><em>${v}</em></div>`).join('')}</div>
+      <h3>🕒 Recently played</h3>
+      <ol class="admin-list as-recent">${(st.recent || []).map((p) => `<li><span class="ad-rank">Lv ${p.level}</span><span class="ad-who"><b data-noi18n>${esc(p.name)}</b><small>📅 ${fmt(p.days)} days · 🪙 ${fmt(p.coins)} · ${ago(p.last)}</small></span><span class="ad-btns"><button class="btn btn-teal" data-admin="gift" data-name="${esc(p.name)}">🎁</button></span></li>`).join('') || '<li class="ad-empty">No players yet.</li>'}</ol>
+      <p class="small-note">Counts players who made an account. Guests who never log in are not counted.</p>`;
+  }
+  function drawSelf() {
+    $('#self-level').value = profile.level;
+    $('#self-test').checked = !!profile.settings.testMode;
+    $('#self-now').textContent = `Lv ${profile.level} · 🪙 ${fmt(profile.coins)}`;
+  }
+  function selfAction(kind, n) {
+    const before = profile.level;
+    if (kind === 'coins') { profile.coins += n; toast(`+${fmt(n)} 🪙`, 'good'); }
+    if (kind === 'level') {
+      const lv = Math.max(1, Math.min(30, Math.floor(Number($('#self-level').value) || 1)));
+      profile.xp = WR.levelXp(lv);
+      profile.level = WR.levelFromXp(profile.xp);
+      toast(`Level ${profile.level} ⭐`, 'good');
+    }
+    if (kind === 'unlock') {
+      let c = 0;
+      for (const it of [...WR.PRODUCTS, ...WR.SHELF]) if (it.level <= profile.level && !profile.upgrades.owned[it.id]) { profile.upgrades.owned[it.id] = true; c++; }
+      toast(c ? `Unlocked ${c} things for free 🔓` : 'Everything for your level is already unlocked', c ? 'good' : '');
+    }
+    if (kind === 'upgrades') {
+      for (const u of WR.GLOBAL_UPGRADES) if (u.level <= profile.level) profile.upgrades.g[u.id] = u.costs.length;
+      toast('Shop upgrades maxed for your level ⬆️', 'good');
+    }
+    if (kind === 'shelf') {
+      for (const it of WR.SHELF) if (profile.upgrades.owned[it.id]) profile.shelf[it.id] = shelfCap();
+      toast('Shelf filled 📦', 'good');
+    }
+    if (kind === 'clean') { profile.dirt = []; toast('Sparkling clean ✨', 'good'); }
+    if (kind === 'test') {
+      profile.settings.testMode = $('#self-test').checked;
+      toast(profile.settings.testMode ? "🧪 Test mode on: your days won't go on the public leaderboard" : 'Test mode off', 'good');
+    }
+    WR.audio.sfx.buy();
+    saveProfile();
+    refreshCoins();
+    drawSelf();
+    if (profile.level > before) setTimeout(() => showLevelUp(before, profile.level), 300);
+  }
   function adminClick(e) {
+    const tab = e.target.closest('[data-atab]');
+    if (tab) { WR.audio.sfx.click(); setAdminTab(tab.dataset.atab); return; }
+    const self = e.target.closest('[data-self]');
+    if (self) { selfAction(self.dataset.self, Number(self.dataset.n) || 0); return; }
     const b = e.target.closest('[data-admin]');
     if (!b) return;
     WR.audio.sfx.click();
@@ -386,6 +476,16 @@
       confirmBox(`Ban ${name}?`, "Their day comes off the public leaderboard and they can't post again until you unban them. Their save is not touched.", '🚫 Ban', run('ban', { uid }, `${name} is banned.`));
     } else if (act === 'unban') {
       adminCall('unban', { uid }).then((r) => { if (r) { adminMsg(`${name} can post again.`); WR.audio.sfx.buy(); } });
+    } else if (act === 'top') {
+      const top = (adminData && adminData.scores[0]) || { served: 0, coins: 0 };
+      const entry = adminData && adminData.scores.find((s) => s.name === name);
+      const served = Math.min(999, top.served + 1);
+      confirmBox(`Put ${name} at #1?`, `Their day becomes ${served} customers, one more than #1.`, '👑 Make #1', run('setscore', { name, served, coins: Math.max(entry ? entry.coins : 0, top.coins) }, `${name} is now #1 👑`));
+    } else if (act === 'gift') {
+      setAdminTab('give');
+      $('#gift-name').value = name;
+      $('#score-name').value = name;
+      $('#gift-coins').focus();
     }
   }
   function adminBanByName(e) {
@@ -397,6 +497,62 @@
       adminMsg('Working…');
       adminCall('ban', { name }).then((r) => { if (r) { $('#admin-ban-name').value = ''; adminMsg(`${name} is banned.`); WR.audio.sfx.buy(); } });
     });
+  }
+  async function adminGift(e) {
+    e.preventDefault();
+    const name = $('#gift-name').value.trim();
+    const coins = Math.floor(Number($('#gift-coins').value) || 0);
+    const xp = Math.floor(Number($('#gift-xp').value) || 0);
+    if (name.length < 3) { adminMsg('Type a player name.', true); WR.audio.sfx.nope(); return; }
+    if (coins <= 0 && xp <= 0) { adminMsg('Add some coins or XP.', true); WR.audio.sfx.nope(); return; }
+    adminMsg('Working…');
+    const r = await adminCall('gift', { name, coins, xp, note: $('#gift-note').value.trim() });
+    if (!r) return;
+    adminMsg(`Gift sent to ${r.to}! They get it next time they play. 🎁`);
+    WR.audio.sfx.buy();
+    $('#gift-coins').value = ''; $('#gift-xp').value = ''; $('#gift-note').value = '';
+    if (r.to.toLowerCase() === profile.account.name.toLowerCase()) { meChecked = 0; refreshMe(); }
+  }
+  async function adminScore(e, makeTop) {
+    if (e) e.preventDefault();
+    const name = $('#score-name').value.trim();
+    if (name.length < 3) { adminMsg('Type a player name.', true); WR.audio.sfx.nope(); return; }
+    let served = Math.floor(Number($('#score-served').value) || 0);
+    const coins = Math.floor(Number($('#score-coins').value) || 0);
+    if (makeTop) {
+      const top = (adminData && adminData.scores.find((s) => s.name.toLowerCase() !== name.toLowerCase())) || { served: 0 };
+      served = Math.min(999, Math.max(served, top.served + 1));
+      $('#score-served').value = served;
+    }
+    if (served < 1) { adminMsg('Customers must be at least 1', true); WR.audio.sfx.nope(); return; }
+    adminMsg('Working…');
+    const r = await adminCall('setscore', { name, served, coins });
+    if (!r) return;
+    const i = r.scores.findIndex((s) => s.name.toLowerCase() === name.toLowerCase());
+    adminMsg(i >= 0 ? `${r.scores[i].name} is now #${i + 1} on the leaderboard.` : 'Score saved.');
+    WR.audio.sfx.buy();
+  }
+
+  // Gifts from an admin arrive with the account check (see refreshMe).
+  function applyGifts(gifts) {
+    const claimed = profile.giftsClaimed || [];
+    const fresh = gifts.filter((g) => !claimed.includes(g.id));
+    if (!fresh.length) return;
+    const before = profile.level;
+    let coins = 0, xp = 0;
+    for (const g of fresh) { coins += g.coins || 0; xp += g.xp || 0; }
+    profile.coins += coins;
+    profile.xp += xp;
+    profile.level = WR.levelFromXp(profile.xp);
+    profile.giftsClaimed = [...claimed, ...fresh.map((g) => g.id)].slice(-60);
+    saveProfile();
+    refreshCoins();
+    const note = fresh.map((g) => g.note).filter(Boolean)[0];
+    const from = fresh[0].from || 'Admin';
+    WR.audio.sfx.record();
+    toast(`🎁 Gift from ${from}: ${[coins ? `+${fmt(coins)} 🪙` : '', xp ? `+${fmt(xp)} XP` : ''].filter(Boolean).join(' ')}${note ? ` · "${note}"` : ''}`, 'good');
+    if (!$('#screen-hub').classList.contains('hidden')) renderHub();
+    if (profile.level > before) setTimeout(() => showLevelUp(before, profile.level), 1200);
   }
 
   function show(id, push = true) {
@@ -479,6 +635,7 @@
 
   // ---------------------------------------------------------------- hub
   function renderHub() {
+    refreshMe(); // admin flag + gifts (at most every 30 s)
     const ch = profile.character;
     $('#hub-avatar .av-face').textContent = ch.face;
     $('#hub-avatar .av-hat').textContent = ch.hat || '';
@@ -800,7 +957,7 @@
     };
     const pub = { served: entry.served, coins: entry.coins, combo: entry.combo, day: entry.day, level: entry.level, house: entry.house, face: entry.face };
     const bd = profile.bestDay;
-    if (r.served > 0 && (!bd || pub.served > bd.served || (pub.served === bd.served && pub.coins > bd.coins))) profile.bestDay = pub;
+    if (r.served > 0 && !profile.settings.testMode && (!bd || pub.served > bd.served || (pub.served === bd.served && pub.coins > bd.coins))) profile.bestDay = pub;
     let local = null;
     try {
       local = await WR.leaderboard.addLocal(entry);
@@ -872,6 +1029,10 @@
     const localTxt = local ? `📱 #${local.rank} of ${local.total} on this device` : '';
     if (r.served === 0) {
       rankEl.innerHTML = `Serve at least one customer to get on the leaderboard.`;
+      return;
+    }
+    if (profile.settings.testMode) {
+      rankEl.innerHTML = `${localTxt}<br><small>🧪 Test mode: this day is not posted on the public leaderboard.</small>`;
       return;
     }
     if (!WR.leaderboard.publicAvailable()) {
@@ -1477,6 +1638,10 @@
     $('#btn-admin').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-admin'); });
     $('#screen-admin').addEventListener('click', adminClick);
     $('#admin-ban-form').addEventListener('submit', adminBanByName);
+    $('#admin-gift-form').addEventListener('submit', adminGift);
+    $('#admin-score-form').addEventListener('submit', (e) => adminScore(e, false));
+    $('#btn-score-top').addEventListener('click', () => { WR.audio.sfx.click(); adminScore(null, true); });
+    $('#self-test').addEventListener('change', () => selfAction('test'));
     $('#btn-admin-refresh').addEventListener('click', () => { WR.audio.sfx.click(); renderAdmin(); });
     $('#btn-acct-logout').addEventListener('click', () => confirmBox('Log out?', 'Your warung stays on this device and online. Log in again any time with your name and password.', 'Log out', () => {
       cloudSync();

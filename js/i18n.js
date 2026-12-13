@@ -29,7 +29,7 @@
       if (!k.includes('{}')) { exact.set(k, val); lower.set(k.toLowerCase(), val); continue; }
       const parts = k.split('{}');
       const re = new RegExp('^' + parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.*?)') + '$');
-      const tpl = { re, val };
+      const tpl = { re, val, fixed: k.length - 2 * (parts.length - 1) };
       const pre = parts[0].toLowerCase();
       if (pre.length >= 2) {
         const b = pre.slice(0, 2);
@@ -37,6 +37,13 @@
         buckets.get(b).push(tpl);
       } else wild.push(tpl);
     }
+  }
+
+  // Most specific first: "Day {} done!" must win over "Day {}".
+  function sortTemplates() {
+    const bySize = (a, b) => b.fixed - a.fixed;
+    for (const list of buckets.values()) list.sort(bySize);
+    wild.sort(bySize);
   }
 
   function fill(val, caps, depth) {
@@ -139,6 +146,7 @@
 
   function start() {
     compile(DICTS[lang]());
+    sortTemplates();
     document.documentElement.lang = lang;
     doEl(document.body);
     document.title = tr(norm(document.title)) || document.title;

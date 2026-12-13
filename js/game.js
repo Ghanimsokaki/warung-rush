@@ -127,6 +127,9 @@
       coins: 0,
       combo: 0,
       bestCombo: 0,
+      album: new Set(profile.album || []), // stickers you already have
+      newStickers: [], // stickers found today
+      stickerQ: [], // sticker pops waiting to show
       stations,
       merges,
       byId: Object.fromEntries([...stations, ...shelf, ...merges].map((s) => [s.p.id, s])),
@@ -272,6 +275,7 @@
     m.b.ready--;
     m.ready++;
     S.stats.merged++;
+    sticker('merge:' + m.p.id);
     emitStats();
     WR.audio.sfx.merge();
     chefGo(m.el, 'cook');
@@ -401,6 +405,7 @@
   function startEvent(def) {
     S.event = { def, left: def.dur };
     S.eventsSeen.push(def.id);
+    sticker('event:' + def.id);
     const b = $('#event-banner');
     b.innerHTML = `${def.icon} ${def.name}<small>${def.desc}</small>`;
     b.classList.remove('show');
@@ -827,6 +832,7 @@
     line.got += n;
     if (st.shelf) {
       S.stats.shelfSold += n;
+      sticker('shelf:' + st.p.id);
       if (st.ready === 0) setTimeout(() => tipOnce('soldout', `${st.p.emoji} <b>${st.p.name}</b> is sold out! Tap <b>📦</b> under it to order a crate. The truck 🚚 brings it in a few seconds. (Closing with 🪧 makes it arrive instantly.)`, () => st.ui && st.ui.cargo), 400);
     }
     updateOrderView(c);
@@ -899,6 +905,9 @@
     const total = Math.max(1, Math.round((base + tip) * comboMult * (c.vip ? 2.5 : 1) * (S.rush ? 1.5 : 1) * S.payMult * (S.bloggerLeft > 0 ? 3 : 1) * (eventOn('happy') ? 2 : 1) * (c.borong ? WR.BORONG.pay : 1) * ((c.sp && c.sp.pay) || 1)));
     if (S.bloggerLeft > 0) S.bloggerLeft--;
     if (c.sp) specialPaid(c, frac);
+    if (c.sp) sticker('cust:' + c.sp.id);
+    if (c.vip) sticker('cust:vip');
+    if (c.borong) sticker('cust:borong');
     S.coins += total;
     S.served++;
     if (c.vip) S.vipServed++;
@@ -915,7 +924,12 @@
     c.ui.mood.textContent = mood;
     floatText(c.el, `+${total} 🪙`, 'coin', frac > 0.6 ? 'Perfect!' : frac > 0.3 ? 'Nice!' : 'Phew!');
     coinBurst(c.el, Math.min(8, 2 + Math.floor(total / 10)));
-    if (S.combo >= 3 && S.combo % 5 === 0) comboPop(S.combo);
+    if (S.combo >= 5 && S.combo % 5 === 0) {
+      const bonus = S.combo * 2;
+      S.coins += bonus;
+      comboPop(S.combo, bonus);
+    }
+    document.body.classList.toggle('fever', S.combo >= 10);
     if (S.combo === 5) setTimeout(() => tipOnce('combo', '<b>Combo x5!</b> 🔥 Every customer in a row pays a bit more (up to +100%). If someone walks out, the combo goes back to 0.', () => $('#hud-combo')), 500);
     leave(c, 'happy');
   }
@@ -961,6 +975,7 @@
     if (c.borong) { S.borong.lost++; floatText(c.el, 'Tante Borong is upset!', 'bad', 'Hmph! 💅'); }
     if (S.combo >= 3) floatText(c.el, 'Combo lost!', 'bad');
     S.combo = 0;
+    document.body.classList.remove('fever');
     c.ui.mood.textContent = '😡';
     floatText(c.el, '💢', 'bad');
     WR.audio.sfx.angry();
@@ -1014,6 +1029,7 @@
     st.ready = Math.min(st.cap, st.ready + st.p.batch);
     WR.audio.sfx.ready();
     S.stats.cooked += st.p.batch;
+    sticker('food:' + st.p.id); // your own dishes aren't in the album, so they're ignored
     emitStats();
     tutEvent('cooked');
     if (!S.tutorial && Math.random() < 0.08) addDirt('counter');
@@ -1410,10 +1426,45 @@
     setTimeout(() => el.remove(), 1600);
   }
 
-  function comboPop(n) {
+  // ---------------------------------------------------------------- stickers
+  /** First time today you do something that's not in your album yet: a new sticker. */
+  function sticker(key) {
+    if (!S || !WR.Collect || !WR.Collect.isKey(key) || S.album.has(key)) return;
+    S.album.add(key);
+    S.newStickers.push(key);
+    if (S.tutorial) return; // collected quietly; it shows on the results screen
+    S.stickerQ.push(key);
+    if (S.stickerQ.length === 1) stickerPop();
+  }
+  function stickerPop() {
+    if (!S || !S.stickerQ.length) return;
+    const key = S.stickerQ[0];
+    const [pg, id] = key.split(':');
+    const page = WR.ALBUM_PAGES.find((x) => x.id === pg);
+    const it = page && page.items().find((x) => x.id === id);
+    if (it) {
+      const el = document.createElement('div');
+      el.className = 'sticker-pop';
+      el.innerHTML = `<span class="sp-e">${it.icon}</span><span class="sp-t"><b>New sticker!</b><small>${it.name}</small></span>`;
+      $('#fx').appendChild(el);
+      WR.audio.sfx.sticker();
+      setTimeout(() => el.remove(), 2300);
+      setTimeout(() => tipOnce('sticker', 'You found a <b>new sticker</b> 📖! Every new food, customer and event gives you one, and <b>coins</b> after the day. Collect them all in the <b>📖 Album</b>, at your warung.', () => $('.sticker-pop')), 600);
+    }
+    setTimeout(() => {
+      if (!S) return;
+      S.stickerQ.shift();
+      stickerPop();
+    }, it ? 1400 : 0);
+  }
+
+  // Combo milestones get louder the longer you keep it going.
+  const COMBO_WORDS = ['Mantap!', 'Hebat!', 'Luar Biasa!', 'Super!', 'LEGENDA!'];
+  function comboPop(n, bonus) {
     const el = document.createElement('div');
-    el.className = 'combo-pop';
-    el.innerHTML = `<b>${n} COMBO!</b><small>+${Math.min(n, 25) * 4}% coins</small>`;
+    const tier = Math.min(COMBO_WORDS.length - 1, Math.floor(n / 5) - 1);
+    el.className = 'combo-pop t' + tier;
+    el.innerHTML = `<em data-noi18n>${COMBO_WORDS[tier]}</em><b>${n} COMBO!</b><small>+${Math.min(n, 25) * 4}% coins · +${bonus} 🪙 bonus</small>`;
     $('#fx').appendChild(el);
     WR.audio.sfx.record();
     setTimeout(() => el.remove(), 1300);
@@ -1618,7 +1669,7 @@
     WR.audio.stopMusic();
     WR.audio.setTempo(1);
     WR.audio.sfx.end();
-    document.body.classList.remove('rush', 'shop-closed');
+    document.body.classList.remove('rush', 'shop-closed', 'fever');
     S.closed = false;
     S.deepClean = 0;
     $('#btn-deep-clean').disabled = false;
@@ -1644,6 +1695,7 @@
       stats: liveStats(),
       stars: S.starT.filter((t) => S.served >= t).length,
       clean: Math.round(cleanliness()),
+      stickers: S.newStickers.slice(),
     };
     // Customers still waiting leave when the shutters come down.
     waitingCustomers().forEach((c) => { if (!c.done) c.el.classList.add('leave-angry'); });
@@ -1663,6 +1715,7 @@
     start(profile, h, raceInfo, opts) {
       hooks = h || {};
       cancelAnimationFrame(rafId);
+      document.body.classList.remove('fever');
       S = buildState(profile, raceInfo);
       resetStallUi();
       renderStations();

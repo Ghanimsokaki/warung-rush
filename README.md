@@ -35,7 +35,9 @@ on-device board).
 | 🏠 **House** | Move from a tent to a sultan's palace. Each house adds +6% coins to every sale and shows on the leaderboard |
 | 🧹 **Clean up** | Sweep away trash and spills left from the last day. A dirty warung makes customers impatient and they tip less |
 | 🧑‍🍳 **Character** | Your name, face, apron color and hat. You see the warung from above: your character walks around the floor, cooks, carries food and sweeps |
-| ⭐ **Levels** | 30 levels. Every customer served is 1 XP, and each level unlocks something (see the level road in-game) |
+| ⭐ **Levels** | 30 levels. Every customer served is 1 XP, and each level unlocks something (see the level road in-game). After level 30, every 120 XP earns a 🌟 **Juragan star** and a chest of coins |
+| 🏅 **Trophies** | 12 big goals (customers served, days played, combos, race wins, stars, coins, perfect serves, VIPs, merged dishes, cleaning…), each with 🥉 🥈 🥇 💎 medals. Reach a medal and tap **Claim!** for coins and XP |
+| 📖 **Album** | 36 stickers to collect: every food, shelf good, merged dish, special customer and event. You get one the first time it happens, with coins after the day, and a big bonus for every full page |
 | 🏆 **Leaderboard** | Public and this-device boards, ranked by customers served in one day. The public board keeps each player's best day only |
 | 🔐 **Account** | Name + password. Gets you your spot on the public board and saves your warung online after every day, so you can log in on another device and keep playing |
 
@@ -55,7 +57,7 @@ on-device board).
 | 🎭 **Special customers** | Characters with a trait drop by as you level up: 👴🏽 Opa Sabar (very patient), 🧒🏻 Anak Sekolah (in a hurry, pays more), 👷🏽‍♂️ Pak Kuli (one food, a big pile), 🧑🏽 Mas Ojol 🛵 (delivery order of three things, pays ×1.5), 🧕🏻 Bu RT (brings two friends), 💁🏻‍♀️ Selebgram Sasa (serve her fast and you go viral: the next 3 customers pay ×3; make her wait and a bad review keeps people away for a bit) and 🧐 Kritikus Kuliner (wants your most expensive dish, pays ×3). Plus 28 new everyday faces and 30 new names. |
 | 🛍️ **Tante Borong** | From level 23 a rich auntie visits once a day (twice from level 28). She orders a huge basket: up to 5 different products, several of each. Finish her whole order and it pays ×4, plus 5 bonus XP. Stock the shelf before she arrives! |
 | ⏱ **Rush hour** | The last 20 s: customers arrive faster and pay ×1.5. |
-| 🔥 **Combo** | Each happy customer in a row adds +4 % coins (up to +100 %). Someone walks out, and it resets. 👑 VIPs pay ×2.5. |
+| 🔥 **Combo** | Each happy customer in a row adds +4 % coins (up to +100 %). Every 5 in a row (*Mantap! Hebat! Luar Biasa!…*) pays bonus coins, and from 10 the kitchen glows. Someone walks out, and it resets. 👑 VIPs pay ×2.5. |
 
 `Esc` pauses, and you can close the warung early from the pause menu (the day still counts). The game
 also pauses when you switch tabs. `M` mutes.
@@ -78,6 +80,7 @@ brings them all back.
 | 🎁 **Kotak Hoki** | Any day with a star lets you pick one of three lucky boxes: coins, XP, a free crate or a rare 💎 jackpot. The other two are revealed too. 3-star days have better odds. |
 | 📋 **Missions** | Three missions at a time (serve, combo, coins, cleaning, VIPs, merged dishes, special customers, race wins, Tante Borong…). Some count across days, some must happen in one day. Each pays coins and XP and is replaced by a new one. |
 | 🔥 **Daily gift** | The first visit each day gives a gift that grows for 7 days in a row (day 7 is a big chest with XP). Missing a day restarts the streak. |
+| 💧 **Breaks** | After 40 minutes of play, the results screen gently suggests a short break (and again every 40 minutes). There are no ads and nothing to buy with real money. |
 
 **Calm effects** (on by default) turns off screen shake, blinking, wobbling and fast background traffic so the
 game is easy on the eyes. Switch to *Lively effects* in the warung menu if you like more motion.

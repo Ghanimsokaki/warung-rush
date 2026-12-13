@@ -91,6 +91,8 @@
     end: () => [784, 659, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.12, delay: i * 0.11 })),
     record: () => [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => tone(f, 0.25, { type: 'square', vol: 0.06, delay: i * 0.08 })),
     click: () => tone(800, 0.03, { type: 'square', vol: 0.04 }),
+    sticker: () => [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.12, { type: 'triangle', vol: 0.09, delay: i * 0.05 })),
+    trophy: () => [523, 784, 1046, 784, 1046, 1318, 1568].forEach((f, i) => tone(f, 0.2, { type: 'triangle', vol: 0.11, delay: i * 0.08 })),
     truck: () => { tone(110, 0.25, { type: 'sawtooth', vol: 0.06, slide: 160 }); tone(392, 0.1, { type: 'square', vol: 0.05, delay: 0.22 }); tone(392, 0.1, { type: 'square', vol: 0.05, delay: 0.36 }); },
     event: () => [659, 880, 659, 988].forEach((f, i) => tone(f, 0.12, { type: 'square', vol: 0.06, delay: i * 0.08 })),
     overtake: () => { tone(300, 0.25, { type: 'sawtooth', vol: 0.06, slide: 900 }); tone(1046, 0.12, { type: 'triangle', vol: 0.1, delay: 0.2 }); },

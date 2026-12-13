@@ -38,6 +38,9 @@
       account: null, // { name, token, uid, syncedAt } — never uploaded
       bestDay: null, // your best day, posted when you log in
       seenTips: {}, // Mbok Darmi's tips you've already seen
+      album: [], // stickers collected: "page:id"
+      trophies: {}, // trophy tiers claimed: { id: 0..4 }
+      juragan: 0, // Juragan stars already paid out (after the last level)
     };
   }
 
@@ -301,7 +304,10 @@
 
   function xpProgress() {
     const L = profile.level;
-    if (L >= WR.MAX_LEVEL) return { frac: 1, text: 'MAX LEVEL' };
+    if (L >= WR.MAX_LEVEL) {
+      const sp = WR.Collect.starProgress(profile.xp);
+      return { frac: sp.have / sp.need, text: `🌟 ${sp.stars} · ${sp.have} / ${sp.need} XP` };
+    }
     const a = WR.levelXp(L);
     const b = WR.levelXp(L + 1);
     return { frac: (profile.xp - a) / (b - a), text: `${profile.xp - a} / ${b - a} XP` };
@@ -333,6 +339,8 @@
     'screen-board': renderBoard,
     'screen-account': renderAccount,
     'screen-admin': renderAdmin,
+    'screen-trophies': renderTrophies,
+    'screen-album': renderAlbum,
   };
 
   // ---------------------------------------------------------------- admin panel
@@ -646,6 +654,8 @@
     'screen-house': { text: 'Your <b>house</b> 🏠. Every bigger house gives you a bonus on <b>every sale</b>. Save up and move in!' },
     'screen-levels': { text: 'The <b>level road</b> ⭐ shows what every level unlocks. You earn 1 XP for each customer you serve, plus bonuses for the race podium and missions.' },
     'screen-board': { text: 'The <b>leaderboard</b> 🏆 shows each player\'s <b>best day</b>: the most customers served in one day. Log in or create an account to get your own spot. "This device" lists every day you played here.' },
+    'screen-trophies': { text: '<b>Trophies</b> 🏅 are big goals. Each one has 4 medals: 🥉 🥈 🥇 💎. When you reach one, tap <b>Claim!</b> for coins and XP.' },
+    'screen-album': { text: 'Your <b>sticker album</b> 📖! You get a sticker the first time you cook a food, sell a good, make a merged dish, serve a special customer or see an event. Every sticker gives coins, and a <b>full page</b> gives a big bonus.' },
     'screen-character': { text: 'Make your character! Pick a face, an apron colour and a hat (more hats unlock as you level up). Your <b>warung name</b> goes on your sign.' },
   };
 
@@ -743,6 +753,10 @@
     const cleanPct = Math.max(0, 100 - 7 * mess);
     $('#clean-sub').textContent = mess ? `✨ ${cleanPct}% · ${mess} mess${mess > 1 ? 'es' : ''}` : 'Sparkling clean ✨';
     $('#badge-clean').textContent = cleanPct < 80 ? 'dirty!' : '';
+    const ready = WR.Collect.readyCount(profile);
+    $('#trophy-sub').textContent = `🏅 ${WR.Collect.tiersClaimed(profile)} / ${WR.TROPHIES.length * 4}`;
+    $('#badge-trophy').textContent = ready ? `${ready} to claim!` : '';
+    $('#album-sub').textContent = `${WR.Collect.albumCount(profile)} / ${WR.Collect.total()} stickers`;
     $('#levels-sub').textContent = nu ? `Lv ${nu.L}: ${nu.u.icon} ${nu.u.text.replace(/^[^:]+: /, '')}` : 'All unlocked!';
     $('#hub-streak').textContent = (profile.streak && profile.streak.count) || 0;
     $('#hub-stars').textContent = profile.stats.stars || 0;
@@ -770,7 +784,7 @@
   }
 
   /** One suggestion for what to do next. */
-  const DAY1_LOCKED = ['screen-shop', 'screen-factory', 'screen-furniture', 'screen-house'];
+  const DAY1_LOCKED = ['screen-shop', 'screen-factory', 'screen-furniture', 'screen-house', 'screen-trophies', 'screen-album'];
 
   function hubTip() {
     if (!profile.tutorialDone) return '👆 Flip the sign to start your first day. <b>Mbok Darmi</b> will show you around!';
@@ -936,10 +950,89 @@
   }
   let confirmTyped = null;
 
+  // ---------------------------------------------------------------- trophies & album
+  const fmtN = (n) => (n >= 1e6 ? n / 1e6 + 'M' : n >= 1e4 ? n / 1e3 + 'K' : String(n));
+
+  function renderTrophies() {
+    const list = WR.Collect.trophies(profile);
+    list.sort((a, b) => (b.ready - a.ready) || (a.done - b.done));
+    const got = WR.Collect.tiersClaimed(profile);
+    const all = WR.TROPHIES.length * 4;
+    $('#trophy-summary').innerHTML = `<span>🏅 <b>${got}</b> / ${all} medals</span><span class="xpbar"><i style="transform:scaleX(${got / all})"></i></span>`;
+    $('#trophy-list').innerHTML = list.map((t) => {
+      const tier = WR.TROPHY_TIERS[t.tier];
+      const frac = t.done ? 1 : Math.min(1, t.val / t.goal);
+      const medals = WR.TROPHY_TIERS.map((x, i) => `<span class="tm${i < t.claimed ? ' on' : i < t.reached ? ' ready' : ''}" title="${x.name}">${x.icon}</span>`).join('');
+      const right = t.done
+        ? '<span class="tr-done">✔ All medals!</span>'
+        : t.ready
+          ? `<button class="btn btn-primary tr-claim" data-claim="${t.id}">${tier.icon} Claim!</button>`
+          : `<span class="tr-reward">${tier.icon}<small>🪙${fmtN(tier.coins)}</small></span>`;
+      return `<li class="trophy${t.ready ? ' ready' : ''}${t.done ? ' done' : ''}">
+        <span class="tr-ico">${t.icon}</span>
+        <div class="tr-body">
+          <div class="tr-top"><b class="tr-name">${t.name}</b><span class="tr-medals">${medals}</span></div>
+          <span class="tr-goal">${t.done ? 'You got every medal!' : t.text(fmtN(t.goal))}</span>
+          <span class="tr-line"><span class="xpbar tr-bar"><i style="transform:scaleX(${frac})"></i></span><small class="tr-val">${fmtN(Math.min(t.val, t.goal))} / ${fmtN(t.goal)}</small></span>
+        </div>
+        ${right}
+      </li>`;
+    }).join('');
+  }
+
+  function claimTrophy(id) {
+    const prevLevel = profile.level;
+    const rw = WR.Collect.claim(profile, id);
+    if (!rw) return;
+    profile.level = WR.levelFromXp(profile.xp);
+    WR.Collect.payStars(profile);
+    saveProfile();
+    cloudSync();
+    WR.audio.sfx.trophy();
+    const pop = $('#claim-pop');
+    pop.innerHTML = `<div class="cp-medal">${rw.icon}</div><div class="cp-ico">${rw.trophy.icon}</div><b>${rw.trophy.name}</b><span class="cp-tier">${rw.name}</span><span class="cp-rw">+${rw.coins} 🪙 · +${rw.xp} XP</span><small>Tap to close</small>`;
+    pop.classList.remove('show');
+    void pop.offsetWidth;
+    pop.classList.add('show');
+    clearTimeout(claimTimer);
+    claimTimer = setTimeout(() => pop.classList.remove('show'), 2600);
+    refreshCoins();
+    renderTrophies();
+    if (profile.level > prevLevel) setTimeout(() => { pop.classList.remove('show'); showLevelUp(prevLevel, profile.level); }, 1800);
+  }
+  let claimTimer = null;
+
+  function renderAlbum() {
+    const pages = WR.Collect.pages(profile);
+    const n = WR.Collect.albumCount(profile);
+    const tot = WR.Collect.total();
+    const L = lvl();
+    $('#album-summary').innerHTML = `<span>📖 <b>${n}</b> / ${tot} stickers</span><span class="xpbar"><i style="transform:scaleX(${n / tot})"></i></span>`;
+    $('#album-pages').innerHTML = pages.map((pg) => `
+      <section class="al-page${pg.done ? ' done' : ''}">
+        <h3><span>${pg.icon} ${pg.name}</span><small>${pg.count} / ${pg.items.length}</small><span class="al-reward">${pg.done ? '✔ Complete!' : `Full page: 🪙${WR.Collect.pageCoins(L)}`}</span></h3>
+        <div class="al-grid">${pg.items.map((it, i) => it.got
+          ? `<div class="stk got" style="--r:${((i * 37) % 9) - 4}deg"><span class="stk-e">${it.icon}</span><small>${esc(it.name)}</small></div>`
+          : `<div class="stk"><span class="stk-e sil">${it.icon}</span><small>${L < it.level ? `🔒 Lv ${it.level}` : pg.how}</small></div>`).join('')}</div>
+      </section>`).join('') + `<p class="al-foot">Every sticker: 🪙${WR.Collect.stickerCoins(L)} · All ${tot}: 🪙${WR.Collect.ALBUM_DONE.coins} + ${WR.Collect.ALBUM_DONE.xp} XP</p>`;
+  }
+
+  // ---------------------------------------------------------------- healthy play
+  // After 40 minutes of playing, the results screen suggests a short break (again every 40 minutes).
+  const BREAK_MS = 40 * 60 * 1000;
+  let playStart = 0;
+  let breaksShown = 0;
+  function breakDue() {
+    if (!playStart || Date.now() - playStart < BREAK_MS * (breaksShown + 1)) return false;
+    breaksShown = Math.floor((Date.now() - playStart) / BREAK_MS);
+    return true;
+  }
+
   // ---------------------------------------------------------------- play
   let starting = false;
   async function play() {
     if (starting || WR.Game.running) return;
+    if (!playStart) playStart = Date.now();
     if (WR.Game.cleaning) finishClean();
     if (WR.Decor.arranging) WR.Decor.finish();
     starting = true;
@@ -972,6 +1065,7 @@
   }
 
   async function onRoundEnd(r) {
+    const readyBefore = WR.Collect.readyCount(profile);
     const dayPlayed = profile.day;
     const prevBest = profile.stats.bestServed;
     const prevLevel = profile.level;
@@ -1013,6 +1107,11 @@
     st.bestCoins = Math.max(st.bestCoins, r.coins);
     st.bestCombo = Math.max(st.bestCombo, r.combo);
     if (r.place === 1 && r.served > 0) st.wins = (st.wins || 0) + 1;
+    WR.Collect.addLife(profile, { ...(r.stats || {}), vip: r.vip || 0 });
+    const stk = WR.Collect.addStickers(profile, r.stickers);
+    profile.level = WR.levelFromXp(profile.xp);
+    const chests = WR.Collect.payStars(profile);
+    const readyNow = WR.Collect.readyCount(profile);
 
     const entry = {
       name: profile.name,
@@ -1072,8 +1171,18 @@
     $('#res-xp').textContent = `+${xpGain + mXp} XP`;
 
     const notes = [];
+    if (breakDue()) notes.push(`<b class="break-note">💧 You have played for a while. Time for a little break: stretch, drink some water and rest your eyes. Your warung will wait for you!</b>`);
+    if (stk.stickers.length) notes.push(`📖 New sticker${stk.stickers.length > 1 ? 's' : ''}: ${stk.stickers.map((x) => x.icon).join(' ')} <b>+${stk.base}</b> coins`);
+    stk.pages.forEach((pg) => notes.push(`📖 Page complete: ${pg.icon} ${esc(pg.name)}! <b>+${WR.Collect.pageCoins(profile.level)}</b> coins, +10 XP`));
+    if (stk.album) notes.push(`🎉 You collected <b>every sticker</b>! <b>+${WR.Collect.ALBUM_DONE.coins}</b> coins, +${WR.Collect.ALBUM_DONE.xp} XP`);
+    chests.forEach((c) => notes.push(`🌟 Juragan star #${c.n}! Chest: <b>+${c.coins}</b> coins`));
+    if (readyNow > readyBefore) notes.push(`🏅 ${readyNow} trophy reward${readyNow > 1 ? 's' : ''} ready! <button class="link-btn inline" data-go-trophies>Claim them</button>`);
     const nu = nextUnlock();
     if (nu) notes.push(`⭐ <b>${Math.max(0, WR.levelXp(nu.L) - profile.xp)} XP</b> to level ${nu.L}: ${nu.u.icon} ${esc(nu.u.text)}`);
+    else if (profile.level >= WR.MAX_LEVEL) {
+      const sp = WR.Collect.starProgress(profile.xp);
+      notes.push(`🌟 <b>${sp.need - sp.have} XP</b> to the next Juragan star (a chest of coins)`);
+    }
     if (raceBonus) notes.push(`🏆 Podium bonus <b>+${raceBonus}</b> coins`);
     if (r.events && r.events.length) notes.push(`🎲 Events: ${r.events.map((id) => WR.EVENTS.find((e) => e.id === id).icon).join(' ')}`);
     if (r.borong && r.borong.came) {
@@ -1700,6 +1809,12 @@
     // Account
     $('#btn-account').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-account'); });
     document.addEventListener('click', (e) => { if (e.target.closest('[data-go-account]')) { WR.audio.sfx.click(); show('screen-account'); } });
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-go-trophies]')) { WR.audio.sfx.click(); show('screen-trophies'); } });
+    $('#trophy-list').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-claim]');
+      if (b) claimTrophy(b.dataset.claim);
+    });
+    $('#claim-pop').addEventListener('click', () => $('#claim-pop').classList.remove('show'));
     $$('.acct-tab').forEach((t) => t.addEventListener('click', () => { acctMode = t.dataset.acct; WR.audio.sfx.click(); renderAccount(); }));
     $('#acct-form').addEventListener('submit', submitAccount);
     $('#btn-acct-sync').addEventListener('click', async () => {

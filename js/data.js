@@ -146,7 +146,26 @@ WR.SPECIALS = [
   { id: 'gossip', face: '🧕🏻', badge: '🗣️', name: 'Bu RT',             tag: 'Brings friends',    level: 7,  chance: 0.03, effect: 'friends' },
   { id: 'seleb',  face: '💁🏻‍♀️', badge: '🤳', name: 'Selebgram Sasa',    tag: 'Posts a review',    level: 9,  chance: 0.03, patience: 0.85, effect: 'viral' },
   { id: 'critic', face: '🧐', badge: '📝', name: 'Kritikus Kuliner', tag: 'Wants your best',   level: 14, chance: 0.03, patience: 0.8, pay: 3, order: 'best' },
+  // More characters
+  { id: 'mhs',     face: '🧑🏻‍🎓', badge: '📚', name: 'Mahasiswa',       tag: 'On a budget',       level: 3,  chance: 0.02, patience: 1.5, pay: 0.8, order: 'small' },
+  { id: 'polisi',  face: '👮🏽', badge: '🚨', name: 'Pak Polisi',       tag: 'Keeps everyone calm', level: 4,  chance: 0.02, patience: 0.9, effect: 'calm' },
+  { id: 'hero',    face: '🦸🏻', badge: '⚡', name: 'Anak Superhero',   tag: 'Loves combos',      level: 6,  chance: 0.02, patience: 0.8, effect: 'combo' },
+  { id: 'biduan',  face: '💃🏽', badge: '🎤', name: 'Biduan Dangdut',   tag: 'Starts a party',    level: 8,  chance: 0.018, effect: 'party' },
+  { id: 'pemadam', face: '🧑🏽‍🚒', badge: '🧯', name: 'Pak Pemadam',      tag: 'Cleans up for you', level: 10, chance: 0.018, patience: 0.75, pay: 1.3, effect: 'clean' },
+  { id: 'nikah',   face: '👰🏻', badge: '💍', name: 'Pengantin Baru',   tag: 'Wedding order',     level: 12, chance: 0.018, patience: 1.25, pay: 2.2, order: 'many', effect: 'wedding' },
+  { id: 'turis',   face: '🧑🏼', badge: '📷', name: 'Turis',            tag: 'Big tipper',        level: 15, chance: 0.018, pay: 2, order: 'newest' },
+  { id: 'tani',    face: '👨🏽‍🌾', badge: '🌾', name: 'Pak Tani',         tag: 'Brings fresh crops', level: 17, chance: 0.018, patience: 1.2, effect: 'crops' },
 ];
+// At most this share of customers is special, however many you've unlocked.
+WR.SPECIAL_MAX = 0.28;
+/** The special customers who can come at this level, with their chances (scaled down to SPECIAL_MAX in total). */
+WR.specialOdds = function (level) {
+  const list = WR.SPECIALS.filter((sp) => level >= sp.level);
+  const total = list.reduce((n, sp) => n + sp.chance, 0);
+  const k = total > WR.SPECIAL_MAX ? WR.SPECIAL_MAX / total : 1;
+  return list.map((sp) => ({ sp, chance: sp.chance * k }));
+};
+WR.PARTY_SECONDS = 10; // Biduan Dangdut's party: customers come faster and pay more
 
 // ---------------------------------------------------------------- food merge
 // Meja Racik: combine two ready foods into a special dish that pays more.

@@ -59,6 +59,9 @@
       <div class="race-road"><div class="race-track" id="race-track"></div><span class="race-flag">🏁</span></div>
     </div>
 
+    <!-- Online: you vs your rival, or your co-op team -->
+    <div class="netbar" id="netbar" hidden></div>
+
     <!-- The stall -->
     <main class="stall topdown" id="stall">
       <section class="street" aria-label="Street and customers">
@@ -167,6 +170,11 @@
           </span>
         </button>
         <p class="hub-hint" id="hub-tip">Flip the sign to open your warung for a <b>90-second</b> day.</p>
+        <div class="mode-row" aria-label="Game modes">
+          <button class="mode-btn normal" data-mode="normal"><span class="mode-e">🏪</span><b>Normal</b><small>Your own warung</small></button>
+          <button class="mode-btn coop" data-mode="coop"><span class="mode-e">🤝</span><b>Co-op</b><small>2–5 friends · one big warung</small></button>
+          <button class="mode-btn versus" data-mode="versus"><span class="mode-e">⚔️</span><b>Versus</b><small>1 vs 1 · most money wins</small></button>
+        </div>
         <div class="missions" id="hub-missions"></div>
 
         <div class="areas">
@@ -386,7 +394,8 @@
           <li><span class="big-e">👆</span><div><b>Tap a station</b> to cook. Keep tapping while it cooks to <b>stir</b> and finish faster.</div></li>
           <li><span class="big-e">🍽</span><div><b>Tap the tray</b> under a station (or tap a <b>customer</b>) to hand food over. The most impatient customer is served first.</div></li>
           <li><span class="big-e">🍽️</span><div>From level 4 the <b>Meja Racik</b> opens: <b>combine two foods</b> into a special dish, like 🧋+🍤 → 🍱 Paket Hemat. Tap the dish to combine one of each ingredient, then serve it. Merged dishes pay <b>much more</b> than the two foods alone. Serving a customer who wants one combines it for you if the ingredients are ready.</div></li>
-          <li><span class="big-e">🎭</span><div><b>Special customers</b> drop by as you level up: 👴🏽 Opa Sabar waits forever, 🧒🏻 school kids are in a hurry, 👷🏽‍♂️ Pak Kuli orders a big pile, 🧑🏽🛵 Mas Ojol has a delivery order, 🧕🏻 Bu RT brings her friends, 💁🏻‍♀️ Selebgram Sasa makes you <b>viral</b> (x3 coins) if you serve her fast, and 🧐 the food critic wants your best dish and pays x3.</div></li>
+          <li><span class="big-e">🎭</span><div><b>Special customers</b> drop by as you level up: 👴🏽 Opa Sabar waits forever, 🧒🏻 school kids are in a hurry, 👷🏽‍♂️ Pak Kuli orders a big pile, 🧑🏽🛵 Mas Ojol has a delivery order, 🧕🏻 Bu RT brings her friends, 💁🏻‍♀️ Selebgram Sasa makes you <b>viral</b> (x3 coins) if you serve her fast, and 🧐 the food critic wants your best dish and pays x3. Later you meet 🧑🏻‍🎓 a student on a budget, 👮🏽 Pak Polisi (everyone waits longer), 🦸🏻 a little superhero (pays more for a big combo), 💃🏽 a dangdut singer (party: faster customers, +25% coins), 🧑🏽‍🚒 Pak Pemadam (cleans up for you), 👰🏻 a wedding order (+3 combo), 📷 a tourist (wants your newest food, pays x2) and 👨🏽‍🌾 Pak Tani (refills your shelf).</div></li>
+          <li><span class="big-e">👫</span><div><b>Play with friends</b>: pick <b>🤝 Co-op</b> to run one big warung with 2–5 friends (more stools, more customers), or <b>⚔️ Versus</b> to race a friend side by side: after 90 seconds, the most money wins. Make a room and share the 4-letter code, or type a friend's code to join. Everyone gets the same kitchen, and you take coins and XP home to your own warung.</div></li>
           <li><span class="big-e">⏳</span><div>The <b>⏳ bar</b> under each customer is their <b>patience</b>, with the <b>seconds</b> they will still wait. It goes green → yellow → red. If it runs out, they walk out. A clean, cozy warung makes them wait longer.</div></li>
           <li><span class="big-e">🗄️</span><div><b>Shelf goods</b> are ready to sell but run out. Tap <b>📦</b> to order a cargo crate; the 🚚 truck brings it in a few seconds.</div></li>
           <li><span class="big-e">🪧</span><div>Tap <b>🪧</b> (or <kbd>C</kbd>) to <b>close</b> for a moment: no new customers, cargo arrives instantly and you can deep clean. Then open again. The clock keeps running!</div></li>
@@ -621,6 +630,50 @@
       </div>
     </section>
 
+    <!-- ============ PLAY WITH FRIENDS: LOBBY ============ -->
+    <section class="screen hidden" id="screen-lobby">
+      <div class="card lobby-card">
+        <h2 id="lobby-title">🤝 Co-op</h2>
+        <p class="lobby-sub" id="lobby-sub"></p>
+        <div class="lobby-start" id="lobby-start">
+          <button class="btn btn-primary btn-big" id="btn-room-create">➕ Make a room</button>
+          <div class="lobby-or"><span>or join a friend's room</span></div>
+          <form class="join-row" id="join-form">
+            <input id="join-code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code" data-noi18n />
+            <button class="btn btn-teal" type="submit">Join</button>
+          </form>
+        </div>
+        <div class="lobby-room hidden" id="lobby-room">
+          <div class="room-code-box">
+            <small>Room code</small>
+            <b id="room-code" data-noi18n>----</b>
+            <button class="chip-btn" id="btn-room-share">📋 Copy invite link</button>
+          </div>
+          <ul class="room-players" id="room-players"></ul>
+          <p class="room-status" id="room-status"></p>
+          <button class="btn btn-primary btn-big" id="btn-room-go">▶ Start!</button>
+        </div>
+        <p class="lobby-msg" id="lobby-msg" role="status"></p>
+        <p class="lobby-safe">🛡️ Only share your code with friends you know. Rooms only show names, faces and levels.</p>
+        <div class="btn-row"><button class="btn btn-ghost" id="btn-room-leave">← Back</button></div>
+      </div>
+    </section>
+
+    <!-- ============ PLAY WITH FRIENDS: RESULTS ============ -->
+    <section class="screen hidden" id="screen-mresult">
+      <div class="card results-card mres-card">
+        <div class="results-title" id="mres-title">Team day done!</div>
+        <p class="mres-sub" id="mres-sub"></p>
+        <div class="mres-board" id="mres-board"></div>
+        <div class="res-grid" id="mres-grid"></div>
+        <p class="mres-reward" id="mres-reward"></p>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btn-mres-again">🔁 Play again</button>
+          <button class="btn btn-ghost" id="btn-mres-leave">🏪 Leave room</button>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ LEVEL UP ============ -->
     <section class="screen hidden" id="screen-levelup">
       <div class="card levelup-card">
@@ -665,12 +718,14 @@
   <script src="js/data.js"></script>
   <script src="js/meta.js"></script>
   <script src="js/collect.js"></script>
+  <script src="js/net.js"></script>
   <script src="js/db.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/leaderboard.js"></script>
   <script src="js/coach.js"></script>
   <script src="js/decor.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/multi.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

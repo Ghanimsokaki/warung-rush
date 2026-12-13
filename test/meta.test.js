@@ -105,10 +105,16 @@ test('merge recipes use real ingredients that unlock no later than the recipe', 
 
 test('special customers are well formed and fit in a normal day', () => {
   const total = WR.SPECIALS.reduce((n, s) => n + s.chance, 0);
-  assert.ok(total > 0.1 && total < 0.3, `total chance ${total}`);
+  assert.ok(total > 0.1, `total chance ${total}`);
+  // However many are unlocked, at most ~30% of customers are special.
+  for (let L = 1; L <= 40; L++) {
+    const odds = WR.specialOdds(L).reduce((n, o) => n + o.chance, 0);
+    assert.ok(odds < 0.3, `level ${L}: ${odds}`);
+  }
+  assert.ok(Math.abs(WR.specialOdds(1).reduce((n, o) => n + o.chance, 0) - 0.03) < 1e-9, 'early levels keep their odds');
   for (const s of WR.SPECIALS) {
     assert.ok(s.face && s.badge && s.name && s.tag, s.id);
-    assert.ok(!s.order || ['small', 'bulk', 'many', 'best'].includes(s.order), s.id);
+    assert.ok(!s.order || ['small', 'bulk', 'many', 'best', 'newest'].includes(s.order), s.id);
   }
   assert.ok(WR.FACES.length >= 40);
 });

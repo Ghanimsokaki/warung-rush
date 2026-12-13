@@ -341,6 +341,7 @@
     'screen-admin': renderAdmin,
     'screen-trophies': renderTrophies,
     'screen-album': renderAlbum,
+    'screen-lobby': () => WR.Multi.renderLobby(),
   };
 
   // ---------------------------------------------------------------- admin panel
@@ -1032,6 +1033,7 @@
   let starting = false;
   async function play() {
     if (starting || WR.Game.running) return;
+    if (WR.Multi.inRoom) WR.Multi.leave(); // Normal mode: just your own warung
     if (!playStart) playStart = Date.now();
     if (WR.Game.cleaning) finishClean();
     if (WR.Decor.arranging) WR.Decor.finish();
@@ -1941,6 +1943,16 @@
     setCalm(profile.settings.calm !== false);
     $('#btn-mute').textContent = profile.settings.sound ? '🔊' : '🔇';
     bind();
+    WR.Multi.init({
+      profile: () => profile,
+      save: () => { saveProfile(); cloudSync(); },
+      show,
+      hideScreens,
+      toast,
+      levelUp: showLevelUp,
+      play,
+      finishClean,
+    });
     renderAccountChip();
     refreshMe();
     show('screen-hub', false);
@@ -1948,7 +1960,7 @@
       // First visit: choose the language, then create your character, then the tutorial.
       if (!WR.i18n.chosen) show('screen-lang');
       else welcome();
-    } else if (!maybeDailyGift()) setTimeout(maybeHubTour, 600);
+    } else if (!WR.Multi.fromUrl() && !maybeDailyGift()) setTimeout(maybeHubTour, 600);
     if (WR.leaderboard.publicAvailable()) WR.leaderboard.flushPending().catch(() => {});
     if (loggedIn() && !profile.account.syncedAt) scheduleCloud(3000);
   }

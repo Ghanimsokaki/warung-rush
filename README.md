@@ -37,7 +37,26 @@ on-device board).
 | 🧑‍🍳 **Character** | Your name, face, apron color and hat. You see the warung from above: your character walks around the floor, cooks, carries food and sweeps |
 | ⭐ **Levels** | 30 levels. Every customer served is 1 XP, and each level unlocks something (see the level road in-game). After level 30, every 120 XP earns a 🌟 **Juragan star** and a chest of coins |
 | 🏅 **Trophies** | 12 big goals (customers served, days played, combos, race wins, stars, coins, perfect serves, VIPs, merged dishes, cleaning…), each with 🥉 🥈 🥇 💎 medals. Reach a medal and tap **Claim!** for coins and XP |
-| 📖 **Album** | 36 stickers to collect: every food, shelf good, merged dish, special customer and event. You get one the first time it happens, with coins after the day, and a big bonus for every full page |
+| 📖 **Album** | Stickers to collect: every food, shelf good, merged dish, special customer and event. You get one the first time it happens, with coins after the day, and a big bonus for every full page |
+
+**Three ways to play.** Under the sign:
+
+| Mode | How it works |
+|---|---|
+| 🏪 **Normal** | Your own warung, your own upgrades: the classic 90-second day (same as flipping the sign) |
+| 🤝 **Co-op** (2–5 players) | Everyone runs **one big warung** together: 6, 8, 10 or 12 stools in two rows, customers come faster for every friend, and a bigger kitchen (6 foods, 5 shelf goods, 5 merged dishes). Each player has their own chef in the same kitchen. The team races the rival warungs; the results show who served the most, and everyone takes coins and XP home |
+| ⚔️ **Versus** (1 vs 1) | Two warungs **side by side**, the same kitchen for both. A bar above the warung shows both players' money and customers live. After 90 seconds, the **most money** wins (customers break a tie); the winner gets a bonus |
+
+Make a room and share its 4-letter code (or the invite link, `?room=CODE`), or type a friend's code to join.
+Everyone plays with the same borrowed kitchen, so upgrades don't decide the match; the coins and XP you take home
+are scaled to your own level. Online matches don't count as days, don't pause, and don't post to the leaderboard.
+
+How it connects: [Supabase Realtime](https://supabase.com/docs/guides/realtime) is the meeting point (rooms,
+who's in, and the WebRTC handshake). Gameplay then goes **peer-to-peer** over WebRTC data channels, with the host
+in the middle: in Co-op the host runs the day and sends what everyone should see about 8 times a second, and
+guests send their taps to the host. Where a direct link can't be made (some mobile and school networks), messages
+go through Supabase instead. The Supabase library (`js/supabase.min.js`) only loads when you open a room. Only
+names, faces and levels are shared. To test the relay path, run `localStorage.setItem('wr-relay', '1')`.
 | 🏆 **Leaderboard** | Public and this-device boards, ranked by customers served in one day. The public board keeps each player's best day only |
 | 🔐 **Account** | Name + password. Gets you your spot on the public board and saves your warung online after every day, so you can log in on another device and keep playing |
 
@@ -54,7 +73,7 @@ on-device board).
 | 🪧 **Close / open** | Tap 🪧 (or `C`) to close for a moment: no new customers come, customers already seated can still be served, cargo arrives instantly, and you can **Deep clean**. Tap *Buka lagi* to reopen. The clock keeps running, and so do your rivals! |
 | 🧹 **Cleaning** | Customers leave trash, and cooking sometimes spills. The ✨ meter loses 7 % for each mess. Lower cleanliness means less patience and smaller tips. Tap a mess to clean it (puddles take two taps). Mess carries over to the next day. |
 | 🍽️ **Meja Racik (food merge)** | From level 4 a merge table opens. Combine one of each of two foods into a special dish that pays 1.6× the two foods together: 🧋+🍤 Paket Hemat (L4), 🍌+🍤 Pisang Goreng (L6), 🍜+🍘 Mie Kerupuk (L8), ☕+🍞 Roti Kopi (L11), 🍛+🧋 Paket Kenyang (L13), 🍛+🍢 Nasi Goreng Sate (L18), 🥞+🍦 Martabak Es Krim (L24). A recipe shows up once you reach its level and own both foods. Customers start asking for merged dishes; serving them combines the dish for you if the ingredients are ready. Keys: <kbd>Z</kbd> <kbd>X</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> <kbd>,</kbd> <kbd>.</kbd>. |
-| 🎭 **Special customers** | Characters with a trait drop by as you level up: 👴🏽 Opa Sabar (very patient), 🧒🏻 Anak Sekolah (in a hurry, pays more), 👷🏽‍♂️ Pak Kuli (one food, a big pile), 🧑🏽 Mas Ojol 🛵 (delivery order of three things, pays ×1.5), 🧕🏻 Bu RT (brings two friends), 💁🏻‍♀️ Selebgram Sasa (serve her fast and you go viral: the next 3 customers pay ×3; make her wait and a bad review keeps people away for a bit) and 🧐 Kritikus Kuliner (wants your most expensive dish, pays ×3). Plus 28 new everyday faces and 30 new names. |
+| 🎭 **Special customers** | Characters with a trait drop by as you level up: 👴🏽 Opa Sabar (very patient), 🧒🏻 Anak Sekolah (in a hurry, pays more), 👷🏽‍♂️ Pak Kuli (one food, a big pile), 🧑🏽 Mas Ojol 🛵 (delivery order of three things, pays ×1.5), 🧕🏻 Bu RT (brings two friends), 💁🏻‍♀️ Selebgram Sasa (serve her fast and you go viral: the next 3 customers pay ×3; make her wait and a bad review keeps people away for a bit) and 🧐 Kritikus Kuliner (wants your most expensive dish, pays ×3). Later: 🧑🏻‍🎓 Mahasiswa (one cheap thing, very patient, pays a bit less), 👮🏽 Pak Polisi (every waiting customer gets more patience), 🦸🏻 Anak Superhero (pays up to ×3 for a big combo), 💃🏽 Biduan Dangdut (10-second party: customers come faster and pay +25%), 🧑🏽‍🚒 Pak Pemadam (cleans up to 3 messes), 👰🏻 Pengantin Baru (wedding order, ×2.2 and +3 combo), 🧑🏼 Turis 📷 (wants your newest food, pays ×2) and 👨🏽‍🌾 Pak Tani (refills your shelf). Plus 28 new everyday faces and 30 new names. |
 | 🛍️ **Tante Borong** | From level 23 a rich auntie visits once a day (twice from level 28). She orders a huge basket: up to 5 different products, several of each. Finish her whole order and it pays ×4, plus 5 bonus XP. Stock the shelf before she arrives! |
 | ⏱ **Rush hour** | The last 20 s: customers arrive faster and pay ×1.5. |
 | 🔥 **Combo** | Each happy customer in a row adds +4 % coins (up to +100 %). Every 5 in a row (*Mantap! Hebat! Luar Biasa!…*) pays bonus coins, and from 10 the kitchen glows. Someone walks out, and it resets. 👑 VIPs pay ×2.5. |
@@ -175,7 +194,12 @@ js/audio.js         synthesized sound effects and music (Web Audio, no files)
 js/leaderboard.js   local + public leaderboard, offline queue, account requests
 js/coach.js         Mbok Darmi's tips: tours, first-visit and first-time explanations
 js/decor.js         furniture in the warung and the drag-and-drop Arrange mode
-js/game.js          the 90-second day: customers, stations, shelf, cargo, race, events, character, dirt, tutorial
+js/game.js          the 90-second day: customers, stations, shelf, cargo, race, events, character, dirt, tutorial,
+                    and online play (co-op snapshots and guest taps, versus scores)
+js/net.js           online rooms: Supabase Realtime lobby + WebRTC peer-to-peer links, relay fallback
+js/multi.js         Co-op and Versus: lobby, the shared kitchen, starting a match, rewards
+js/supabase.min.js  supabase-js (MIT), loaded only when a room is opened
+js/collect.js       trophies, sticker album, Juragan stars
 js/meta.js          stars, missions, lucky box, daily streak
 js/main.js          profile, hub and areas, levels, results, input
 assets/market.svg   night-market backdrop

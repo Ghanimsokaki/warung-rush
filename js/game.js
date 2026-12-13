@@ -14,6 +14,21 @@
   const CLEAN_STEP = 7;           // each mess costs 7% cleanliness
   const DEEP_CLEAN_SECONDS = 4;
 
+  // ---------------------------------------------------------------- online play
+  // S.net = { mode: 'coop' | 'versus', host, room, me, players }.
+  // Co-op: the host runs the day and sends snapshots; guests show them and send their taps to the host.
+  // Versus: both players run their own day and swap scores.
+  let actor = null;      // co-op host: the guest whose tap is being handled right now
+  let muteChef = false;  // ...whose chef already walked on their own screen
+  let netT = 0;          // seconds to the next snapshot / score message
+  const isGuest = () => !!(S && S.net && S.net.mode === 'coop' && !S.net.host);
+  const isCoopHost = () => !!(S && S.net && S.net.mode === 'coop' && S.net.host);
+  const isVersus = () => !!(S && S.net && S.net.mode === 'versus');
+  const fxOut = (...a) => { if (isCoopHost()) S.fxq.push(a); };
+  const ask = (m) => S.net.room.toAll({ t: 'act', ...m });
+  const vsScore = () => Math.max(0, S.coins - S.spent);
+  const escH = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
   // ---------------------------------------------------------------- setup
   // Rivals you race against every day. Their pace scales with your own best so the race stays close.
   const RIVALS = [
@@ -25,9 +40,15 @@
   function buildRace(profile, info) {
     const best = (info && info.best) || 0;
     const racers = [{ id: 'you', name: profile.name || 'You', icon: '🛵', you: true, final: 0, count: 0 }];
+    if (info && info.rival) {
+      // Versus: just the two of you, racing for coins.
+      racers.push({ id: 'rival', name: info.rival.name || 'Rival', icon: '🏍️', remote: true, final: 0, count: 0, lane: 1 });
+      return { racers, place: 1, lastPlace: 1, len: 10 };
+    }
     RIVALS.forEach((r, i) =>
       racers.push({ ...r, final: Math.max(r.min, Math.round(best * r.k) + r.add), count: 0, phase: Math.random() * 6, lane: i % 3 })
     );
+    if (info && info.team) return { racers, place: 1, lastPlace: 1, len: 10 };
     if (best > 0) racers.push({ id: 'ghost', name: 'Your best', icon: '👻', ghost: true, final: best, count: 0, phase: 0, lane: 1 });
     if (info && info.top && info.top.served > 0) {
       racers.push({ id: 'top', name: '#1 ' + info.top.name, icon: '🏆', ghost: true, final: info.top.served, count: 0, phase: 0, lane: 2 });
@@ -100,6 +121,7 @@
       stats: { shelfSold: 0, perfect: 0, cleaned: 0, cooked: 0, crates: 0, merged: 0, special: 0 },
       specials: {},
       quietT: 0,
+      partyT: 0,
       starT: WR.starTargets(profile.level || 1),
       stars: 0,
       tutorial: null,
@@ -140,7 +162,13 @@
       patienceMult: (1 + 0.12 * (g.patience || 0)) * (1 + fb.patience),
       stirMult: fb.stir,
       decorIds: (profile.decor || []).map((d) => d.id),
-      spawnMult: Math.pow(0.9, g.banner || 0),
+      spawnMult: Math.pow(0.9, g.banner || 0) * ((profile.arena && profile.arena.spawn) || 1),
+      net: null,
+      fxq: [],     // co-op host: effects for the guests, sent with the next snapshot
+      team: {},    // co-op: customers and coins per player
+      tw: {},      // co-op guest: customers per player, from the host
+      gone: {},    // co-op guest: messes you just cleaned (host id -> time)
+      rival: null, // versus: { score, served, combo }
       tipMult: 1 + 0.2 * (g.tips || 0) + fb.tips,
       lastTick: Math.ceil(WR.CONFIG.roundSeconds),
       view: {},
@@ -262,6 +290,15 @@
   /** Combine one of each ingredient into the merged dish. */
   function mergeAct(m, loud) {
     if (!S || S.phase !== 'playing' || S.paused) return false;
+    if (isGuest()) {
+      if (!loud) return false;
+      if (m.ready >= m.cap) { bump(m.el, 'Plate full!'); WR.audio.sfx.full(); return false; }
+      if (m.a.ready <= 0 || m.b.ready <= 0) { bump(m.el, `Need ${[m.a, m.b].filter((x) => x.ready <= 0).map((x) => x.p.emoji).join(' + ')}`); WR.audio.sfx.nope(); return false; }
+      ask({ a: 'merge', p: m.p.id });
+      WR.audio.sfx.merge();
+      chefGo(m.el, 'cook');
+      return true;
+    }
     if (m.ready >= m.cap) { if (loud) { bump(m.el, 'Plate full!'); WR.audio.sfx.full(); } return false; }
     if (m.a.ready <= 0 || m.b.ready <= 0) {
       if (loud) {
@@ -294,6 +331,12 @@
     if (sh.ready >= sh.cap) { bump(sh.el, 'Shelf is full'); WR.audio.sfx.full(); return; }
     const cost = S.tutorial ? 0 : sh.crate;
     if (wallet() < cost) { bump(sh.el, `Need 🪙${sh.crate}`); WR.audio.sfx.nope(); return; }
+    if (isGuest()) {
+      ask({ a: 'cargo', p: sh.p.id });
+      WR.audio.sfx.truck();
+      chefGo(sh.el, 'cook');
+      return;
+    }
     S.spent += cost;
     S.stats.crates++;
     emitStats();
@@ -335,7 +378,7 @@
       el.title = r.name;
       el.innerHTML = `<span class="racer-icon"></span><span class="racer-name"></span>`;
       el.querySelector('.racer-icon').textContent = r.icon;
-      el.querySelector('.racer-name').textContent = r.you ? 'YOU' : r.name;
+      el.querySelector('.racer-name').textContent = r.you ? (S.net && S.net.mode === 'coop' ? 'TEAM' : 'YOU') : r.name;
       r.el = el;
       wrap.appendChild(el);
     }
@@ -350,7 +393,8 @@
     const x = clamp(S.elapsed / WR.CONFIG.roundSeconds, 0, 1);
     let maxFinal = 10;
     for (const r of R.racers) {
-      if (r.you) r.count = S.served;
+      if (r.you) r.count = isVersus() ? vsScore() : S.served;
+      else if (r.remote) r.count = S.rival ? S.rival.score : 0;
       else r.count = Math.max(0, r.final * raceCurve(x) + (r.ghost ? 0 : Math.sin(S.elapsed * 0.9 + r.phase) * 0.6 * x));
       maxFinal = Math.max(maxFinal, r.final, r.count);
     }
@@ -417,13 +461,14 @@
     document.body.dataset.event = def.id;
     WR.audio.sfx.event();
     if (def.id === 'blogger') S.bloggerLeft = 3;
+    if (isGuest()) return; // the host's day makes things happen
     setTimeout(() => tipOnce('ev:' + def.id, `An <b>event</b>: ${def.icon} <b>${def.name.replace('!', '')}</b>. ${def.desc}. Events happen by themselves and last a few seconds; the chip at the top shows how long.`, () => $('#event-chip')), 900);
     if (def.id === 'bus' && !S.closed) { while (spawnCustomer(true)); }
-    if (def.id === 'bus' && S.closed) floatText($('#seats'), '🚌 The bus drove past — you were closed!', 'bad');
+    if (def.id === 'bus' && S.closed) sayAll($('#seats'), '🚌 The bus drove past — you were closed!', 'bad');
     if (def.id === 'cat') {
       const victims = [...S.stations].filter((st) => st.ready > 0).sort((a, b) => b.ready - a.ready).slice(0, 2);
-      victims.forEach((st) => { st.ready--; floatText(st.el, `🐈 stole ${st.p.emoji}`, 'bad'); });
-      if (!victims.length) floatText($('#stations'), '🐈 found nothing to steal!', 'info');
+      victims.forEach((st) => { st.ready--; sayAll(st.el, `🐈 stole ${st.p.emoji}`, 'bad'); });
+      if (!victims.length) sayAll($('#stations'), '🐈 found nothing to steal!', 'info');
     }
   }
 
@@ -434,6 +479,12 @@
   }
 
   // ---------------------------------------------------------------- your character
+  /** Your chef, or a co-op friend's chef. */
+  function chefEl(who) {
+    if (!who) return $('#chef');
+    return document.querySelector(`.chef.remote[data-who="${CSS.escape(who)}"]`);
+  }
+
   function renderChef() {
     const el = $('#chef');
     const ch = S.character;
@@ -442,6 +493,28 @@
     el.style.setProperty('--apron', ch.apron || '#e63946');
     el.querySelector('.chef-name').textContent = (S.race.racers[0].name || 'You').slice(0, 12);
     el.classList.remove('carry', 'cook-pose', 'sweep');
+    document.querySelectorAll('.chef.remote').forEach((x) => x.remove());
+    delete el.dataset.home;
+    if (S.net && S.net.mode === 'coop') {
+      // Everyone gets a chef in the same kitchen, side by side.
+      const all = S.net.players;
+      all.forEach((p, i) => {
+        const home = (i + 1) / (all.length + 1);
+        if (p.id === S.net.me) { el.dataset.home = home; return; }
+        const r = el.cloneNode(true);
+        r.removeAttribute('id');
+        r.classList.add('remote');
+        r.dataset.who = p.id;
+        r.dataset.home = home;
+        r.querySelector('.chef-face').textContent = String(p.face || '🧑🏽').slice(0, 8);
+        r.querySelector('.chef-hat').textContent = String(p.hat || '').slice(0, 8);
+        r.querySelector('.chef-hold').textContent = '';
+        r.style.setProperty('--apron', /^#[0-9a-f]{3,8}$/i.test(p.apron || '') ? p.apron : '#2ec4b6');
+        r.querySelector('.chef-name').textContent = String(p.name || 'Teman').slice(0, 12);
+        el.parentElement.appendChild(r);
+        chefHome(true, r);
+      });
+    }
     chefHome(true);
   }
 
@@ -453,16 +526,14 @@
     return (counter.bottom + kitchen.top) / 2 - floor.top;
   }
 
-  function chefHome(instant) {
-    const el = $('#chef');
+  function chefHome(instant, el = $('#chef')) {
     const floor = $('#floor').getBoundingClientRect();
     if (instant) el.classList.add('no-walk');
-    placeChef(floor.width * 0.42, aisleY());
+    placeChef(floor.width * (parseFloat(el.dataset.home) || 0.42), aisleY(), el);
     if (instant) { void el.offsetWidth; el.classList.remove('no-walk'); }
   }
 
-  function placeChef(x, y) {
-    const el = $('#chef');
+  function placeChef(x, y, el = $('#chef')) {
     const prev = parseFloat(el.dataset.x);
     if (!isNaN(prev) && Math.abs(x - prev) > 2) el.classList.toggle('flip', x < prev);
     el.dataset.x = x;
@@ -470,11 +541,11 @@
     el.style.top = y + 'px';
   }
 
-  let chefTimer = 0;
-  let homeTimer = 0;
-  /** Walk the chef (top-down, in 2D) to an element and play a little pose. */
-  function chefGo(target, mode, emoji) {
-    const el = $('#chef');
+  /** Walk a chef (top-down, in 2D) to an element and play a little pose. who: a co-op friend, or yours. */
+  function chefGo(target, mode, emoji, who) {
+    if (muteChef || !target || !target.getBoundingClientRect) return;
+    const el = chefEl(who);
+    if (!el) return;
     const floor = $('#floor').getBoundingClientRect();
     const r = target.getBoundingClientRect();
     let x = r.left + r.width / 2 - floor.left;
@@ -488,22 +559,63 @@
     } else {
       y = ay; // serve over the counter / cook at the stove from the aisle
     }
-    placeChef(clamp(x, 24, floor.width - 24), y);
+    placeChef(clamp(x, 24, floor.width - 24), y, el);
     el.classList.remove('carry', 'cook-pose', 'sweep');
     void el.offsetWidth;
     if (mode === 'carry') {
-      el.querySelector('.chef-hold').textContent = emoji;
+      el.querySelector('.chef-hold').textContent = emoji || '';
       el.classList.add('carry');
     } else if (mode === 'cook') el.classList.add('cook-pose');
     else if (mode === 'sweep') {
       el.querySelector('.chef-hold').textContent = '🧹';
       el.classList.add('sweep', 'carry');
     }
-    clearTimeout(chefTimer);
-    chefTimer = setTimeout(() => el.classList.remove('carry', 'cook-pose', 'sweep'), mode === 'sweep' ? 700 : 600);
+    clearTimeout(el._pose);
+    el._pose = setTimeout(() => el.classList.remove('carry', 'cook-pose', 'sweep'), mode === 'sweep' ? 700 : 600);
     // Off the floor? Come back to the aisle after a moment.
-    clearTimeout(homeTimer);
-    if (mode === 'sweep') homeTimer = setTimeout(() => { if (S && !S.deepClean) chefHome(); }, 1600);
+    clearTimeout(el._home);
+    if (mode === 'sweep') el._home = setTimeout(() => { if (S && !S.deepClean) chefHome(false, el); }, 1600);
+    // Co-op: the others see your chef walk too.
+    if (!who && S && S.net && S.net.mode === 'coop') {
+      const spec = specOf(target);
+      if (spec) S.net.room.toAll({ t: 'chef', who: S.net.me, spec, mode, emoji: emoji || '' });
+    }
+  }
+
+  // ---------------------------------------------------------------- shared names for things on screen
+  // So a co-op message can say "this customer" or "that stove" on every screen.
+  function specOf(el) {
+    if (!el || !el.closest) return null;
+    const d = el.closest('.dirt');
+    if (d && d.dataset.hid) return 'd:' + d.dataset.hid;
+    const cu = el.closest('.customer');
+    if (cu && cu.dataset.cid) return 'c:' + cu.dataset.cid;
+    const p = el.closest('[data-pid]');
+    if (p) return 'p:' + p.dataset.pid;
+    const seat = el.closest('.seat');
+    if (seat && seat.parentElement) return 's:' + [...seat.parentElement.children].indexOf(seat);
+    if (el.id) return 'i:' + el.id;
+    return null;
+  }
+  function fromSpec(spec) {
+    if (!S || typeof spec !== 'string') return null;
+    const k = spec[0];
+    const v = spec.slice(2);
+    if (k === 'd') { const d = S.dirt.find((x) => String(x.hid != null ? x.hid : x.id) === v); return d && d.el; }
+    if (k === 'c') { const c = findCust(Number(v)); return c && c.el; }
+    if (k === 'p') { const st = S.byId[v]; return st && st.el; }
+    if (k === 's') { const seat = S.seats[Number(v)]; return seat && seat.el; }
+    if (k === 'i' && /^[\w-]+$/.test(v)) return document.getElementById(v);
+    return null;
+  }
+  function findCust(id) {
+    for (const seat of S.seats) if (seat.customer && seat.customer.id === id) return seat.customer;
+    return null;
+  }
+  /** Float a message here and on every co-op guest's screen. */
+  function sayAll(anchor, text, cls, sub) {
+    floatText(anchor, text, cls, sub);
+    if (isCoopHost()) { const spec = specOf(anchor); if (spec) fxOut('f', spec, text, cls || '', sub || ''); }
   }
 
   // ---------------------------------------------------------------- dirt & cleaning
@@ -532,6 +644,7 @@
       d = { zone: 'counter', x: rand(18, 82), y: rand(25, 75), kind: 'spill', e: '', hp: 1, r: Math.round(rand(0, 360)) };
     }
     d.id = ++uid;
+    d.hid = d.id;
     S.dirt.push(d);
     drawDirt(d, true);
   }
@@ -541,6 +654,7 @@
     const el = document.createElement('button');
     el.className = `dirt ${d.kind}` + (fresh ? ' fresh' : '') + (d.hp < 2 && d.kind === 'puddle' ? ' half' : '');
     el.setAttribute('aria-label', 'Clean this');
+    el.dataset.hid = d.hid != null ? d.hid : d.id;
     el.style.left = d.x + '%';
     el.style.top = d.y + '%';
     el.style.setProperty('--r', d.r + 'deg');
@@ -561,6 +675,18 @@
 
   function cleanSpot(d) {
     if (!canClean() || !d.el) return;
+    if (isGuest()) {
+      // Sweep it here right away; the host makes it count.
+      chefGo(d.el, 'sweep');
+      WR.audio.sfx.sweep();
+      ask({ a: 'clean', id: d.hid });
+      d.hp--;
+      if (d.hp > 0) { d.el.classList.add('half'); return; }
+      S.gone[d.hid] = performance.now() + 3000;
+      floatText(d.el, '✨', 'clean');
+      dropDirt(d);
+      return;
+    }
     chefGo(d.el, 'sweep');
     WR.audio.sfx.sweep();
     d.hp--;
@@ -585,10 +711,21 @@
     if (hooks.onClean) hooks.onClean(cleanliness());
   }
 
+  /** A mess goes away (co-op guests: cleaned by someone). */
+  function dropDirt(d) {
+    S.dirt = S.dirt.filter((x) => x !== d);
+    const el = d.el;
+    if (!el) return;
+    d.el = null;
+    el.classList.add('cleaned');
+    setTimeout(() => el.remove(), 400);
+  }
+
   /** While closed: a full scrub that takes a few seconds of the day. */
   function startDeepClean() {
     if (!S || !S.closed || S.deepClean || S.paused) return;
     if (!S.dirt.length) { bump($('#btn-deep-clean'), 'Already sparkling ✨'); return; }
+    if (isGuest()) { ask({ a: 'deep' }); return; }
     S.deepClean = DEEP_CLEAN_SECONDS;
     S.deepTick = 0;
     $('#btn-deep-clean').disabled = true;
@@ -630,27 +767,36 @@
   function setClosed(closed) {
     if (!S || S.phase !== 'playing' || S.paused || S.closed === closed) return;
     if (!closed && S.deepClean) { bump($('#btn-reopen'), 'Finish cleaning first'); return; }
+    if (isGuest()) { ask({ a: 'close', v: closed ? 1 : 0 }); return; }
     S.closed = closed;
+    closedUi(closed);
+    if (closed) {
+      // Delivery trucks can park right at the front: everything on the way arrives now.
+      S.shelf.forEach((sh) => { if (sh.truck > 0) deliverCargo(sh); });
+      sayAll($('#closed-panel'), 'Closed for a moment', 'info', 'Restock & clean!');
+    } else {
+      S.spawnT = 0.6;
+      sayAll($('#seats'), 'Buka lagi!', 'race');
+    }
+  }
+
+  function closedUi(closed) {
     document.body.classList.toggle('shop-closed', closed);
     $('#sign-state').textContent = closed ? 'TUTUP' : 'BUKA';
     $('#btn-toggle-shop').classList.toggle('on', closed);
     WR.audio.sfx[closed ? 'close' : 'buy']();
-    if (closed) {
-      // Delivery trucks can park right at the front: everything on the way arrives now.
-      S.shelf.forEach((sh) => { if (sh.truck > 0) deliverCargo(sh); });
-      floatText($('#closed-panel'), 'Closed for a moment', 'info', 'Restock & clean!');
-      WR.audio.setTempo(0.8);
-    } else {
-      S.spawnT = 0.6;
-      floatText($('#seats'), 'Buka lagi!', 'race');
-      WR.audio.setTempo(S.rush ? 1.35 : 1);
-    }
+    WR.audio.setTempo(closed ? 0.8 : S.rush ? 1.35 : 1);
   }
 
   function renderSeats() {
     const wrap = $('#seats');
     wrap.innerHTML = '';
-    wrap.style.setProperty('--seats', S.seats.length);
+    // A big co-op warung: two rows of stools.
+    const rows2 = S.seats.length > 6;
+    wrap.classList.toggle('two-rows', rows2);
+    $('#stall').classList.toggle('big', rows2);
+    document.body.classList.toggle('big-stall', rows2);
+    wrap.style.setProperty('--seats', rows2 ? Math.ceil(S.seats.length / 2) : S.seats.length);
     S.seats.forEach((seat) => {
       const el = document.createElement('div');
       el.className = 'seat';
@@ -718,6 +864,10 @@
       for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
       return list.slice(0, Math.min(3, list.length)).map((st) => ({ pid: st.p.id, qty: Math.random() < 0.35 ? 2 : 1, got: 0 }));
     }
+    if (sp.order === 'newest') {
+      const st = S.stations[S.stations.length - 1] || all[all.length - 1];
+      return [{ pid: st.p.id, qty: st.p.batch > 1 ? 2 : 1, got: 0 }];
+    }
     if (sp.order === 'best') {
       const best = all.reduce((a, b) => (b.price > a.price ? b : a));
       return [{ pid: best.p.id, qty: 1, got: 0 }];
@@ -728,11 +878,10 @@
   function rollSpecial() {
     if (S.elapsed < 5) return null;
     let r = Math.random();
-    for (const sp of WR.SPECIALS) {
-      if (S.level < sp.level) continue;
+    for (const { sp, chance } of WR.specialOdds(S.level)) {
       if (S.specials[sp.id] && S.specials[sp.id].here) continue; // one of each at a time
       if (sp.id === 'kuli' && !S.stations.length) continue;
-      r -= sp.chance;
+      r -= chance;
       if (r < 0) return sp;
     }
     return null;
@@ -770,44 +919,53 @@
       view: {},
     };
     seat.customer = c;
-    const el = document.createElement('div');
-    el.className = 'customer' + (vip ? ' vip' : '') + (borong ? ' borong' : '') + (sp ? ' special sp-' + sp.id : '') + (friend ? ' friend' : '');
-    el.innerHTML = `
-      <div class="bubble">${order
-        .map((l) => `<div class="oi" data-pid="${l.pid}"><span class="oi-e">${S.byId[l.pid].p.emoji}</span><span class="oi-q"></span></div>`)
-        .join('')}</div>
-      <div class="face"><span class="face-e">${c.face}</span><span class="mood">🙂</span>${vip ? '<span class="crown">👑</span>' : ''}${borong ? '<span class="bags">🛍️</span><span class="bags r">🛍️</span>' : ''}${sp ? `<span class="sp-badge">${sp.badge}</span>` : ''}${friend ? '<span class="sp-badge">💬</span>' : ''}</div>
-      <div class="cname">${c.name}${borong ? ' <b class="left"></b>' : ''}</div>
-      ${sp ? `<div class="ctag">${sp.tag}</div>` : ''}
-      <div class="patience${fixedOrder ? ' calm' : ''}" title="Patience: seconds this customer will wait"><i></i><span class="pt-ico">⏳</span><b class="pt-s"></b></div>`;
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); serveCustomer(c, true); });
-    c.el = el;
-    c.ui = { bar: el.querySelector('.patience i'), secs: el.querySelector('.pt-s'), mood: el.querySelector('.mood'), items: [...el.querySelectorAll('.oi')], left: el.querySelector('.left') };
-    seat.el.appendChild(el);
-    updateOrderView(c);
+    mountCustomer(c);
     if (!fixedOrder && !S.tutorial) setTimeout(() => { if (!c.done) tipOnce('patience', 'See the <b>⏳ bar</b> under each customer? It shows how long they will wait. The number is the <b>seconds left</b>. It goes <b>green → yellow → red</b>: serve them before it runs out!', () => c.el); }, 1500);
-    if (vip) {
-      WR.audio.sfx.vip();
-      setTimeout(() => { if (!c.done) tipOnce('vip', 'A <b>VIP 👑</b>! VIPs pay <b>x2.5</b>, but they are a bit less patient. Serve them first!', () => c.el); }, 300);
-    }
+    if (vip) setTimeout(() => { if (!c.done) tipOnce('vip', 'A <b>VIP 👑</b>! VIPs pay <b>x2.5</b>, but they are a bit less patient. Serve them first!', () => c.el); }, 300);
     if (sp) {
       S.specials[sp.id] = { here: true };
-      WR.audio.sfx.special();
       setTimeout(() => { if (!c.done) tipOnce('sp:' + sp.id, SPECIAL_TIPS[sp.id], () => c.el); }, 400);
-      setTimeout(() => { if (!c.done) floatText(c.el, `${sp.badge} ${sp.tag}`, 'info'); }, 250);
     }
     if (borong) {
       S.borong.came++;
+      setTimeout(() => { if (!c.done) tipOnce('borong', `<b>Tante Borong</b> 🛍️ wants ${items} things! The number under her name shows how many are left. Give her everything and she pays <b>x4</b>. Tip: serve her bit by bit while you serve others.`, () => c.el); }, 600);
+    }
+    return true;
+  }
+
+  /** Draw a customer on their stool (co-op guests draw the host's customers this way too). */
+  function mountCustomer(c) {
+    const { vip, borong, sp, friend } = c;
+    const el = document.createElement('div');
+    el.className = 'customer' + (vip ? ' vip' : '') + (borong ? ' borong' : '') + (sp ? ' special sp-' + sp.id : '') + (friend ? ' friend' : '');
+    el.dataset.cid = c.id;
+    el.innerHTML = `
+      <div class="bubble">${c.order
+        .map((l) => `<div class="oi" data-pid="${escH(l.pid)}"><span class="oi-e">${S.byId[l.pid].p.emoji}</span><span class="oi-q"></span></div>`)
+        .join('')}</div>
+      <div class="face"><span class="face-e">${escH(c.face)}</span><span class="mood">🙂</span>${vip ? '<span class="crown">👑</span>' : ''}${borong ? '<span class="bags">🛍️</span><span class="bags r">🛍️</span>' : ''}${sp ? `<span class="sp-badge">${sp.badge}</span>` : ''}${friend ? '<span class="sp-badge">💬</span>' : ''}</div>
+      <div class="cname">${escH(c.name)}${borong ? ' <b class="left"></b>' : ''}</div>
+      ${sp ? `<div class="ctag">${sp.tag}</div>` : ''}
+      <div class="patience${c.max >= 999 ? ' calm' : ''}" title="Patience: seconds this customer will wait"><i></i><span class="pt-ico">⏳</span><b class="pt-s"></b></div>`;
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); serveCustomer(c, true); });
+    c.el = el;
+    c.ui = { bar: el.querySelector('.patience i'), secs: el.querySelector('.pt-s'), mood: el.querySelector('.mood'), items: [...el.querySelectorAll('.oi')], left: el.querySelector('.left') };
+    c.seat.el.appendChild(el);
+    updateOrderView(c);
+    if (vip) WR.audio.sfx.vip();
+    if (sp) {
+      WR.audio.sfx.special();
+      setTimeout(() => { if (!c.done) floatText(c.el, `${sp.badge} ${sp.tag}`, 'info'); }, 250);
+    }
+    if (borong) {
       const b = $('#event-banner');
-      b.innerHTML = `🛍️ Tante Borong datang!<small>She wants ${items} items — finish her whole order for x${WR.BORONG.pay} coins!</small>`;
+      b.innerHTML = `🛍️ Tante Borong datang!<small>She wants ${c.items} items — finish her whole order for x${WR.BORONG.pay} coins!</small>`;
       b.classList.remove('show');
       void b.offsetWidth;
       b.classList.add('show');
       WR.audio.sfx.vip();
       setTimeout(() => WR.audio.sfx.event(), 250);
-      setTimeout(() => { if (!c.done) tipOnce('borong', `<b>Tante Borong</b> 🛍️ wants ${items} things! The number under her name shows how many are left. Give her everything and she pays <b>x4</b>. Tip: serve her bit by bit while you serve others.`, () => c.el); }, 600);
     }
-    return true;
   }
 
   function need(line) { return line.qty - line.got; }
@@ -837,6 +995,7 @@
     }
     updateOrderView(c);
     flyItem(st, c);
+    fxOut('give', st.p.id, c.id);
     chefGo(c.el, 'carry', st.p.emoji);
     WR.audio.sfx.give();
     if (c.order.every((l) => need(l) === 0)) customerPaid(c);
@@ -845,6 +1004,16 @@
   /** Hand over whatever is in stock for this customer. */
   function serveCustomer(c, fromClick) {
     if (!S || S.phase !== 'playing' || S.paused || c.done) return false;
+    if (isGuest()) {
+      const line = c.order.find((l) => need(l) > 0 && (S.byId[l.pid].ready > 0 || (S.byId[l.pid].merge && canMerge(S.byId[l.pid]))));
+      if (!line) {
+        if (fromClick) { c.el.classList.remove('nudge'); void c.el.offsetWidth; c.el.classList.add('nudge'); WR.audio.sfx.nope(); }
+        return false;
+      }
+      ask({ a: 'cust', id: c.id });
+      chefGo(c.el, 'carry', S.byId[line.pid].p.emoji);
+      return true;
+    }
     let gave = false;
     for (const line of c.order) {
       const st = S.byId[line.pid];
@@ -873,6 +1042,14 @@
   /** Give this station's food to the most impatient customers who want it. */
   function serveFromStation(st) {
     if (!S || S.phase !== 'playing' || S.paused) return;
+    if (isGuest()) {
+      const wants = waitingCustomers().some((c) => !c.done && c.order.some((l) => l.pid === st.p.id && need(l) > 0));
+      if (st.ready <= 0 && !(st.merge && wants && canMerge(st))) { bump(st.el, st.shelf ? 'Sold out — order cargo!' : st.merge ? 'Tap the dish to combine' : 'Nothing ready'); return; }
+      if (!wants) { bump(st.el, 'Nobody wants this'); return; }
+      ask({ a: 'serve', p: st.p.id });
+      chefGo(st.el, 'carry', st.p.emoji);
+      return;
+    }
     if (st.merge && st.ready <= 0 && demandFor(st) > 0) mergeAct(st, true);
     if (st.ready <= 0) { if (!(st.merge && demandFor(st) > 0)) bump(st.el, st.shelf ? 'Sold out — order cargo!' : st.merge ? 'Tap the dish to combine' : 'Nothing ready'); return; }
     const wanting = waitingCustomers()
@@ -889,6 +1066,7 @@
 
   function serveMostUrgent() {
     if (!S || S.phase !== 'playing' || S.paused) return;
+    if (isGuest()) { ask({ a: 'urgent' }); return; }
     const list = waitingCustomers().filter((c) => !c.done).sort((a, b) => a.patience / a.max - b.patience / b.max);
     for (const c of list) if (serveCustomer(c, false)) return;
     WR.audio.sfx.nope();
@@ -902,7 +1080,7 @@
     S.combo++;
     S.bestCombo = Math.max(S.bestCombo, S.combo);
     const comboMult = 1 + Math.min(S.combo, 25) * 0.04;
-    const total = Math.max(1, Math.round((base + tip) * comboMult * (c.vip ? 2.5 : 1) * (S.rush ? 1.5 : 1) * S.payMult * (S.bloggerLeft > 0 ? 3 : 1) * (eventOn('happy') ? 2 : 1) * (c.borong ? WR.BORONG.pay : 1) * ((c.sp && c.sp.pay) || 1)));
+    const total = Math.max(1, Math.round((base + tip) * comboMult * (c.vip ? 2.5 : 1) * (S.rush ? 1.5 : 1) * S.payMult * (S.bloggerLeft > 0 ? 3 : 1) * (eventOn('happy') ? 2 : 1) * (c.borong ? WR.BORONG.pay : 1) * ((c.sp && c.sp.pay) || 1) * (c.sp && c.sp.effect === 'combo' ? Math.min(3, 1 + S.combo * 0.1) : 1) * (S.partyT > 0 ? 1.25 : 1)));
     if (S.bloggerLeft > 0) S.bloggerLeft--;
     if (c.sp) specialPaid(c, frac);
     if (c.sp) sticker('cust:' + c.sp.id);
@@ -910,6 +1088,13 @@
     if (c.borong) sticker('cust:borong');
     S.coins += total;
     S.served++;
+    if (S.net) {
+      const who = actor || S.net.me;
+      const t = S.team[who] || (S.team[who] = { served: 0, coins: 0 });
+      t.served++;
+      t.coins += total;
+    }
+    fxOut('pay', c.id, total, Math.round(frac * 100));
     if (c.vip) S.vipServed++;
     if (c.borong) {
       S.borong.served++;
@@ -928,6 +1113,7 @@
       const bonus = S.combo * 2;
       S.coins += bonus;
       comboPop(S.combo, bonus);
+      fxOut('combo', S.combo, bonus);
     }
     document.body.classList.toggle('fever', S.combo >= 10);
     if (S.combo === 5) setTimeout(() => tipOnce('combo', '<b>Combo x5!</b> 🔥 Every customer in a row pays a bit more (up to +100%). If someone walks out, the combo goes back to 0.', () => $('#hud-combo')), 500);
@@ -939,7 +1125,7 @@
     const sp = c.sp;
     S.stats.special++;
     if (sp.effect === 'friends') {
-      floatText(c.el, '🗣️ "Ibu-ibu, ke sini!"', 'info', 'Bu RT tells her friends');
+      sayAll(c.el, '🗣️ "Ibu-ibu, ke sini!"', 'info', 'Bu RT tells her friends');
       [700, 1500].forEach((ms) => setTimeout(() => { if (S && S.phase === 'playing' && !S.closed) spawnCustomer(true, 'friend'); }, ms));
     }
     if (sp.effect === 'viral') {
@@ -948,13 +1134,43 @@
         announce('🤳 VIRAL!', 'Sasa posted your warung — the next 3 customers pay x3!');
         WR.audio.sfx.event();
       } else {
-        floatText(c.el, '🤳 "Lumayan…"', 'info', 'A so-so post');
+        sayAll(c.el, '🤳 "Lumayan…"', 'info', 'A so-so post');
       }
     }
-    if (sp.id === 'critic' && frac > 0.6) floatText(c.el, '⭐⭐⭐⭐⭐', 'coin', '"Luar biasa!"');
+    if (sp.id === 'critic' && frac > 0.6) sayAll(c.el, '⭐⭐⭐⭐⭐', 'coin', '"Luar biasa!"');
+    if (sp.effect === 'calm') {
+      // Everyone waiting calms down: +40% of their patience back.
+      for (const o of waitingCustomers()) if (!o.done && o !== c) o.patience = Math.min(o.max, o.patience + o.max * 0.4);
+      sayAll(c.el, '🚨 "Harap tenang!"', 'info', 'Everyone waits longer');
+    }
+    if (sp.effect === 'combo') sayAll(c.el, '⚡ POW!', 'coin', `Combo x${S.combo} power`);
+    if (sp.effect === 'party') {
+      S.partyT = WR.PARTY_SECONDS;
+      S.spawnT = Math.min(S.spawnT, 0.6);
+      document.body.classList.add('party');
+      announce('🎤 GOYANG!', `Party time: for ${WR.PARTY_SECONDS} seconds customers come faster and pay +25%!`);
+      WR.audio.sfx.event();
+    }
+    if (sp.effect === 'clean') {
+      const n = Math.min(3, S.dirt.length);
+      for (let i = 0; i < n; i++) { const d = S.dirt[0]; d.hp = 1; cleanSpot(d); }
+      sayAll(c.el, '🧯 Swoosh!', 'info', n ? `Cleaned ${n} mess${n > 1 ? 'es' : ''}` : 'Already clean!');
+    }
+    if (sp.effect === 'wedding') {
+      S.combo += 3;
+      S.bestCombo = Math.max(S.bestCombo, S.combo);
+      sayAll(c.el, '💍 +3 combo!', 'coin', 'Selamat menempuh hidup baru!');
+      coinBurst(c.el, 8);
+    }
+    if (sp.effect === 'crops') {
+      let got = 0;
+      for (const sh of S.shelf) { const add = Math.min(3, sh.cap - sh.ready); sh.ready += add; got += add; }
+      sayAll(c.el, '🌾 Fresh from the farm!', 'info', got ? `+${got} shelf goods` : 'Your shelf is full');
+    }
   }
 
   function announce(title, sub) {
+    fxOut('ann', title, sub);
     const b = $('#event-banner');
     b.innerHTML = `${title}<small>${sub}</small>`;
     b.classList.remove('show');
@@ -965,14 +1181,15 @@
   function customerAngry(c) {
     c.done = true;
     S.lost++;
+    fxOut('angry', c.id, S.combo);
     setTimeout(() => tipOnce('angry', 'Oh! A customer <b>walked out</b> 😤. The <b>⏳ bar</b> under each customer shows the <b>seconds</b> they will still wait: green, then yellow, then red. Serve before it runs out, or your combo resets. Cooking ahead helps!', () => $('#seats')), 700);
     if (c.sp && c.sp.effect === 'viral') {
       // A bad review keeps people away for a little while.
       S.quietT = 7;
       S.spawnT = Math.max(S.spawnT, 3);
-      floatText(c.el, '📉 Bad review!', 'bad', 'Fewer customers for a moment');
+      sayAll(c.el, '📉 Bad review!', 'bad', 'Fewer customers for a moment');
     }
-    if (c.borong) { S.borong.lost++; floatText(c.el, 'Tante Borong is upset!', 'bad', 'Hmph! 💅'); }
+    if (c.borong) { S.borong.lost++; sayAll(c.el, 'Tante Borong is upset!', 'bad', 'Hmph! 💅'); }
     if (S.combo >= 3) floatText(c.el, 'Combo lost!', 'bad');
     S.combo = 0;
     document.body.classList.remove('fever');
@@ -1004,6 +1221,11 @@
   // ---------------------------------------------------------------- stations
   function cook(st) {
     if (!S || S.phase !== 'playing' || S.paused) return;
+    if (isGuest()) {
+      // Shown here right away (the host's snapshot corrects it a moment later).
+      if (!st.cooking && st.ready >= st.cap) { bump(st.el, 'Tray full!'); WR.audio.sfx.full(); return; }
+      ask({ a: 'cook', p: st.p.id });
+    }
     if (st.cooking) {
       // Stirring speeds things up.
       st.progress = Math.min(0.999, st.progress + 0.07 * (S.stirMult || 1));
@@ -1104,6 +1326,18 @@
     document.querySelectorAll('.stuck-hint').forEach((el) => el.remove());
   }
 
+  function rushOn() {
+    S.rush = true;
+    document.body.classList.add('rush');
+    const b = $('#rush-banner');
+    b.classList.remove('show');
+    void b.offsetWidth;
+    b.classList.add('show');
+    WR.audio.sfx.rush();
+    WR.audio.setTempo(1.35);
+    setTimeout(() => tipOnce('rush', `<b>RUSH HOUR!</b> 🔥 The last ${WR.CONFIG.rushSeconds} seconds: more customers come and everyone pays <b>x1.5</b>. Go go go!`, () => $('#timer')), 1200);
+  }
+
   // ---------------------------------------------------------------- loop
   function update(dt) {
     if (S.tutorial) { updateTutorial(dt); return; }
@@ -1111,17 +1345,7 @@
     S.time -= dt;
     updateStuck(dt);
 
-    if (!S.rush && S.time <= WR.CONFIG.rushSeconds) {
-      S.rush = true;
-      document.body.classList.add('rush');
-      const b = $('#rush-banner');
-      b.classList.remove('show');
-      void b.offsetWidth;
-      b.classList.add('show');
-      WR.audio.sfx.rush();
-      WR.audio.setTempo(1.35);
-      setTimeout(() => tipOnce('rush', `<b>RUSH HOUR!</b> 🔥 The last ${WR.CONFIG.rushSeconds} seconds: more customers come and everyone pays <b>x1.5</b>. Go go go!`, () => $('#timer')), 1200);
-    }
+    if (!S.rush && S.time <= WR.CONFIG.rushSeconds) rushOn();
 
     const secs = Math.ceil(S.time);
     if (secs !== S.lastTick) {
@@ -1150,8 +1374,12 @@
 
     if (S.deepClean) updateDeepClean(dt);
 
-    S.spawnT -= dt;
+    S.spawnT -= dt * (S.partyT > 0 ? 1.4 : 1);
     if (S.quietT > 0) S.quietT -= dt;
+    if (S.partyT > 0) {
+      S.partyT -= dt;
+      if (S.partyT <= 0) document.body.classList.remove('party');
+    }
     if (S.closed) {
       S.spawnT = Math.max(S.spawnT, 0.6);
     } else if (S.spawnT <= 0) {
@@ -1180,6 +1408,331 @@
         helperAct();
       }
     }
+    if (S.net) netTick(dt);
+  }
+
+  // ---------------------------------------------------------------- online: sending
+  function netTick(dt) {
+    netT -= dt;
+    if (netT > 0) return;
+    const room = S.net.room;
+    if (isVersus()) {
+      netT = 0.5;
+      room.toAll({ t: 'vs', score: vsScore(), served: S.served, combo: S.combo });
+      return;
+    }
+    // Co-op host: what everyone should see. Slower when a guest is on the relay.
+    const relay = S.net.players.some((p) => p.id !== S.net.me && room.linkState(p.id) !== 'p2p');
+    netT = relay ? 0.2 : 0.125;
+    room.toAll(snapshot());
+    S.fxq = [];
+  }
+
+  const r1 = (v) => Math.round(v * 10) / 10;
+  function snapshot() {
+    S.snapQ = (S.snapQ || 0) + 1;
+    return {
+      t: 's',
+      q: S.snapQ,
+      tm: r1(S.time),
+      el: r1(S.elapsed),
+      co: S.coins,
+      sp: S.spent,
+      sv: S.served,
+      cb: S.combo,
+      ru: S.rush ? 1 : 0,
+      cl: S.closed ? 1 : 0,
+      dc: Math.ceil(S.deepClean || 0),
+      pa: S.partyT > 0 ? 1 : 0,
+      ev: S.event ? [S.event.def.id, r1(S.event.left)] : 0,
+      st: S.stations.map((s) => [s.ready, s.cooking ? Math.round(s.progress * 1000) : -1]),
+      sh: S.shelf.map((s) => [s.ready, Math.round(s.truck * 10)]),
+      mg: S.merges.map((m) => m.ready),
+      cu: S.seats.map((seat) => {
+        const c = seat.customer;
+        if (!c || c.done) return 0;
+        return [c.id, c.face, c.name, (c.vip ? 1 : 0) | (c.borong ? 2 : 0) | (c.friend ? 4 : 0), c.sp ? c.sp.id : '', c.order.map((l) => [l.pid, l.qty, l.got]), Math.round(c.patience * 10), Math.round(c.max * 10)];
+      }),
+      di: S.dirt.map((d) => [d.id, d.zone === 'street' ? 's' : 'c', r1(d.x), r1(d.y), d.kind[0], d.e, d.hp, d.r]),
+      tw: Object.fromEntries(Object.entries(S.team).map(([k, v]) => [k, v.served])),
+      fx: S.fxq,
+    };
+  }
+
+  // ---------------------------------------------------------------- online: receiving
+  function onNet(from, m) {
+    if (!S || !S.net || !m) return;
+    if (m.t === 'vs' && isVersus()) {
+      S.rival = { score: Math.max(0, Number(m.score) || 0), served: Math.max(0, Number(m.served) || 0), combo: Number(m.combo) || 0 };
+    } else if (m.t === 'chef' && S.net.mode === 'coop') {
+      if (m.who !== from && !(isGuest() && from === S.net.room.hostId)) return; // only your own chef, or the host passing one on
+      if (m.who === S.net.me) return;
+      chefGo(fromSpec(m.spec), m.mode, String(m.emoji || '').slice(0, 8), m.who);
+      if (isCoopHost()) for (const p of S.net.players) if (p.id !== S.net.me && p.id !== from) S.net.room.send(p.id, m);
+    } else if (m.t === 'act' && isCoopHost()) {
+      remoteAct(from, m);
+    } else if (m.t === 's' && isGuest() && from === S.net.room.hostId) {
+      applySnap(m);
+    }
+  }
+
+  /** Co-op host: a guest tapped something. Do it as if you did, but it's their chef that walks. */
+  function remoteAct(from, m) {
+    if (S.phase !== 'playing' && !(S.phase === 'clean')) return;
+    actor = from;
+    muteChef = true;
+    try {
+      const st = typeof m.p === 'string' ? S.byId[m.p] : null;
+      if (m.a === 'cook' && st && !st.merge && !st.shelf) cook(st);
+      else if (m.a === 'serve' && st) serveFromStation(st);
+      else if (m.a === 'cust') { const c = findCust(Number(m.id)); if (c && !c.done) serveCustomer(c, false); }
+      else if (m.a === 'urgent') serveMostUrgent();
+      else if (m.a === 'cargo' && st && st.shelf) orderCargo(st);
+      else if (m.a === 'merge' && st && st.merge) mergeAct(st, false);
+      else if (m.a === 'clean') { const d = S.dirt.find((x) => x.id === Number(m.id)); if (d) cleanSpot(d); }
+      else if (m.a === 'close') setClosed(!!m.v);
+      else if (m.a === 'deep') startDeepClean();
+    } catch (e) { console.warn('remote act', e); }
+    actor = null;
+    muteChef = false;
+  }
+
+  const KINDS = { t: 'trash', p: 'puddle', s: 'spill' };
+  /** Co-op guest: show the host's day. */
+  function applySnap(m) {
+    if (S.phase === 'over' || !(m.q > (S.snapQ || 0))) return;
+    S.snapQ = m.q;
+    (Array.isArray(m.fx) ? m.fx : []).forEach((f) => { try { playFx(f); } catch (e) { console.warn('fx', e); } });
+    S.time = Number(m.tm) || 0;
+    S.elapsed = Number(m.el) || 0;
+    S.coins = Number(m.co) || 0;
+    S.spent = Number(m.sp) || 0;
+    S.served = Number(m.sv) || 0;
+    if (m.cb !== S.combo) { S.combo = Number(m.cb) || 0; document.body.classList.toggle('fever', S.combo >= 10); }
+    S.bestCombo = Math.max(S.bestCombo, S.combo);
+    if (m.ru && !S.rush) rushOn();
+    if (!!m.cl !== S.closed) { S.closed = !!m.cl; closedUi(S.closed); }
+    const dc = Number(m.dc) || 0;
+    if (dc !== S.view.dc) {
+      S.view.dc = dc;
+      $('#btn-deep-clean').disabled = dc > 0;
+      $('#btn-deep-clean').textContent = dc > 0 ? `🧹 Cleaning… ${dc}s` : '🧹 Deep clean';
+    }
+    if (!!m.pa !== S.partyT > 0) { S.partyT = m.pa ? 1 : 0; document.body.classList.toggle('party', !!m.pa); }
+    if (Array.isArray(m.ev)) {
+      if (!S.event || S.event.def.id !== m.ev[0]) { const def = WR.EVENTS.find((e) => e.id === m.ev[0]); if (def) startEvent(def); }
+      if (S.event) S.event.left = Number(m.ev[1]) || 0;
+    } else if (S.event) endEvent();
+    (m.st || []).forEach(([ready, prog], i) => {
+      const st = S.stations[i];
+      if (!st) return;
+      if (st.cooking && prog < 0 && ready > st.ready) {
+        WR.audio.sfx.ready();
+        st.el.classList.remove('done-pop');
+        void st.el.offsetWidth;
+        st.el.classList.add('done-pop');
+      }
+      st.ready = Number(ready) || 0;
+      st.cooking = prog >= 0;
+      st.progress = prog >= 0 ? prog / 1000 : 0;
+    });
+    (m.sh || []).forEach(([ready, truck], i) => {
+      const sh = S.shelf[i];
+      if (!sh) return;
+      if (sh.truck > 0 && truck <= 0 && ready > sh.ready) {
+        WR.audio.sfx.ready();
+        sh.el.classList.remove('done-pop');
+        void sh.el.offsetWidth;
+        sh.el.classList.add('done-pop');
+      }
+      sh.ready = Number(ready) || 0;
+      sh.truck = (Number(truck) || 0) / 10;
+    });
+    (m.mg || []).forEach((r, i) => { if (S.merges[i]) S.merges[i].ready = Number(r) || 0; });
+    (m.cu || []).forEach((e, i) => {
+      const seat = S.seats[i];
+      if (!seat) return;
+      let c = seat.customer;
+      if (c && (!e || c.id !== e[0])) { vanish(c, 'angry'); c = null; }
+      if (!Array.isArray(e)) return;
+      const lines = (Array.isArray(e[5]) ? e[5] : []).filter((l) => S.byId[l[0]]);
+      if (!lines.length) return;
+      if (!c) {
+        c = {
+          id: e[0], face: String(e[1] || '🙂'), name: String(e[2] || ''), vip: !!(e[3] & 1), borong: !!(e[3] & 2), friend: !!(e[3] & 4),
+          sp: e[4] ? WR.SPECIALS.find((x) => x.id === e[4]) || null : null,
+          order: lines.map(([pid, qty, got]) => ({ pid, qty: Number(qty) || 1, got: Number(got) || 0 })),
+          patience: e[6] / 10, max: e[7] / 10, seat, view: {},
+        };
+        c.items = c.order.reduce((n, l) => n + l.qty, 0);
+        seat.customer = c;
+        mountCustomer(c);
+        return;
+      }
+      let changed = false;
+      lines.forEach((l, j) => { if (c.order[j] && c.order[j].got !== l[2]) { c.order[j].got = Number(l[2]) || 0; changed = true; } });
+      if (changed) updateOrderView(c);
+      c.patience = e[6] / 10;
+      c.max = e[7] / 10;
+    });
+    // Messes: add new ones, drop cleaned ones.
+    const want = new Map((m.di || []).map((d) => [d[0], d]));
+    for (const d of S.dirt.slice()) if (!want.has(d.hid)) dropDirt(d);
+    const now = performance.now();
+    for (const [hid, a] of want) {
+      if (S.gone[hid] && S.gone[hid] > now) continue;
+      const d = S.dirt.find((x) => x.hid === hid);
+      if (!d) {
+        const nd = { hid, id: ++uid, zone: a[1] === 's' ? 'street' : 'counter', x: clamp(Number(a[2]) || 50, 0, 100), y: clamp(Number(a[3]) || 50, 0, 100), kind: KINDS[a[4]] || 'trash', e: String(a[5] || '').slice(0, 4), hp: Number(a[6]) || 1, r: Number(a[7]) || 0 };
+        S.dirt.push(nd);
+        drawDirt(nd, true);
+      } else if (d.hp !== a[6]) {
+        d.hp = Number(a[6]) || 1;
+        if (d.el) d.el.classList.toggle('half', d.hp < 2 && d.kind === 'puddle');
+      }
+    }
+    if (m.tw && typeof m.tw === 'object') S.tw = m.tw;
+  }
+
+  /** Co-op guest: a customer leaves (the host decided). */
+  function vanish(c, how) {
+    c.done = true;
+    if (c.seat.customer === c) c.seat.customer = null;
+    if (!c.el) return;
+    c.el.classList.add('leave-' + how);
+    const el = c.el;
+    setTimeout(() => el.remove(), 650);
+  }
+
+  /** Co-op guest: play something that happened on the host's screen. */
+  function playFx(f) {
+    const [k, a, b, c2, d] = f;
+    if (k === 'pay') {
+      const c = findCust(a);
+      if (!c) return;
+      const frac = (Number(c2) || 0) / 100;
+      c.ui.mood.textContent = frac > 0.6 ? '😍' : frac > 0.3 ? '😊' : '😅';
+      floatText(c.el, `+${Number(b) || 0} 🪙`, 'coin', frac > 0.6 ? 'Perfect!' : frac > 0.3 ? 'Nice!' : 'Phew!');
+      coinBurst(c.el, Math.min(8, 2 + Math.floor((Number(b) || 0) / 10)));
+      WR.audio.sfx.pay();
+      vanish(c, 'happy');
+    } else if (k === 'angry') {
+      const c = findCust(a);
+      if (!c) return;
+      if (b >= 3) floatText(c.el, 'Combo lost!', 'bad');
+      c.ui.mood.textContent = '😡';
+      floatText(c.el, '💢', 'bad');
+      WR.audio.sfx.angry();
+      const stall = $('#stall');
+      stall.classList.remove('shake');
+      void stall.offsetWidth;
+      stall.classList.add('shake');
+      vanish(c, 'angry');
+    } else if (k === 'give') {
+      const st = S.byId[a];
+      const c = findCust(b);
+      if (st && c) { flyItem(st, c); WR.audio.sfx.give(); }
+    } else if (k === 'combo') {
+      comboPop(Number(a) || 0, Number(b) || 0);
+    } else if (k === 'borong') {
+      borongPop(Number(a) || 0);
+    } else if (k === 'ann') {
+      const el = $('#event-banner');
+      el.innerHTML = `${escH(a)}<small>${escH(b)}</small>`;
+      el.classList.remove('show');
+      void el.offsetWidth;
+      el.classList.add('show');
+      WR.audio.sfx.event();
+    } else if (k === 'f') {
+      const el = fromSpec(a);
+      if (el) floatText(el, String(b || ''), /^[\w-]*$/.test(c2) ? c2 : '', String(d || ''));
+    }
+  }
+
+  /** Co-op guest: tick the clocks between snapshots so bars move smoothly. */
+  function mirrorTick(dt) {
+    S.elapsed += dt;
+    S.time = Math.max(0, S.time - dt);
+    const secs = Math.ceil(S.time);
+    if (secs !== S.lastTick) {
+      S.lastTick = secs;
+      if (secs <= 10 && secs > 0) WR.audio.sfx.tick();
+    }
+    for (const st of S.stations) if (st.cooking) st.progress = Math.min(0.999, st.progress + (dt / st.dur) * (eventOn('outage') ? 0.6 : 1));
+    for (const sh of S.shelf) if (sh.truck > 0) sh.truck = Math.max(0.01, sh.truck - dt);
+    for (const c of waitingCustomers()) if (!c.done) c.patience = Math.max(0, c.patience - dt);
+    if (S.event) {
+      S.event.left = Math.max(0, S.event.left - dt);
+      $('#event-chip').querySelector('b').textContent = Math.ceil(S.event.left) + 's';
+    }
+    updateRace();
+  }
+
+  // ---------------------------------------------------------------- online: the bar above the warung
+  function renderNetBar() {
+    const bar = $('#netbar');
+    bar.innerHTML = '';
+    bar.hidden = !S.net;
+    bar.className = 'netbar' + (S.net ? ' ' + S.net.mode : '');
+    if (!S.net) return;
+    const side = (p, cls) => {
+      const el = document.createElement('div');
+      el.className = 'vs-side ' + cls;
+      el.innerHTML = '<span class="vs-face"></span><span class="vs-txt"><b class="vs-name"></b><small class="vs-served"></small></span><b class="vs-coins">🪙 <span></span></b>';
+      el.querySelector('.vs-face').textContent = String(p.face || '🧑🏽').slice(0, 8);
+      el.querySelector('.vs-name').textContent = String(p.name || '').slice(0, 14);
+      return el;
+    };
+    if (S.net.mode === 'versus') {
+      const me = S.net.players.find((p) => p.id === S.net.me) || {};
+      const them = S.net.players.find((p) => p.id !== S.net.me) || {};
+      bar.appendChild(side(me, 'me'));
+      const mid = document.createElement('div');
+      mid.className = 'vs-mid';
+      mid.innerHTML = '<b>VS</b><span class="vs-tug"><i></i></span>';
+      bar.appendChild(mid);
+      bar.appendChild(side(them, 'them'));
+    } else {
+      const lab = document.createElement('span');
+      lab.className = 'team-label';
+      lab.textContent = '🤝 Co-op';
+      bar.appendChild(lab);
+      for (const p of S.net.players) {
+        const el = document.createElement('span');
+        el.className = 'team-chip' + (p.id === S.net.me ? ' me' : '');
+        el.dataset.who = p.id;
+        el.innerHTML = '<span class="tc-face"></span><b class="tc-name"></b><i class="tc-n">0</i>';
+        el.querySelector('.tc-face').textContent = String(p.face || '🧑🏽').slice(0, 8);
+        el.querySelector('.tc-name').textContent = String(p.name || '').slice(0, 12);
+        bar.appendChild(el);
+      }
+    }
+  }
+
+  function renderNet() {
+    const v = S.view;
+    const bar = $('#netbar');
+    if (S.net.mode === 'versus') {
+      const me = vsScore();
+      const them = S.rival ? S.rival.score : 0;
+      const key = `${me}|${them}|${S.served}|${S.rival ? S.rival.served : 0}`;
+      if (v.vs === key) return;
+      v.vs = key;
+      const [a, b] = bar.querySelectorAll('.vs-side');
+      a.querySelector('.vs-coins span').textContent = me;
+      a.querySelector('.vs-served').textContent = `👥 ${S.served}`;
+      b.querySelector('.vs-coins span').textContent = them;
+      b.querySelector('.vs-served').textContent = `👥 ${S.rival ? S.rival.served : 0}`;
+      a.classList.toggle('lead', me > them);
+      b.classList.toggle('lead', them > me);
+      bar.querySelector('.vs-tug i').style.transform = `scaleX(${me + them > 0 ? me / (me + them) : 0.5})`;
+      return;
+    }
+    const counts = isGuest() ? S.tw : Object.fromEntries(Object.entries(S.team).map(([k, x]) => [k, x.served]));
+    const key = JSON.stringify(counts);
+    if (v.tw === key) return;
+    v.tw = key;
+    bar.querySelectorAll('.team-chip').forEach((el) => { el.querySelector('.tc-n').textContent = counts[el.dataset.who] || 0; });
   }
 
   function setText(el, cache, key, val) {
@@ -1201,6 +1754,7 @@
     $('#hud-combo').classList.toggle('on', S.combo >= 2);
     renderClean();
     renderStars();
+    if (S.net) renderNet();
     if (S.tutorial) placeSpot();
 
     for (const st of S.stations) {
@@ -1336,7 +1890,7 @@
     if (!S) return;
     const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
     lastTs = ts;
-    if (S.phase === 'playing' && !S.paused && !S.tipPause) update(dt);
+    if (S.phase === 'playing' && !S.paused && !S.tipPause) { if (isGuest()) mirrorTick(dt); else update(dt); }
     else if (S.phase === 'clean' && S.deepClean) updateDeepClean(dt);
     if (S) render();
     if (S && S.phase !== 'over' && S.phase !== 'idle') rafId = requestAnimationFrame(loop);
@@ -1362,6 +1916,7 @@
   }
 
   function bump(el, msg) {
+    if (actor || !el) return; // a co-op friend's mistake shows on their own screen
     el.classList.remove('bump');
     void el.offsetWidth;
     el.classList.add('bump');
@@ -1418,6 +1973,7 @@
   }
 
   function borongPop(total) {
+    fxOut('borong', total);
     const el = document.createElement('div');
     el.className = 'combo-pop borong-pop';
     el.innerHTML = `<b>🛍️ BORONG!</b><small>Tante Borong paid 🪙${total}</small>`;
@@ -1429,7 +1985,7 @@
   // ---------------------------------------------------------------- stickers
   /** First time today you do something that's not in your album yet: a new sticker. */
   function sticker(key) {
-    if (!S || !WR.Collect || !WR.Collect.isKey(key) || S.album.has(key)) return;
+    if (!S || S.net || !WR.Collect || !WR.Collect.isKey(key) || S.album.has(key)) return;
     S.album.add(key);
     S.newStickers.push(key);
     if (S.tutorial) return; // collected quietly; it shows on the results screen
@@ -1479,7 +2035,7 @@
   // ---------------------------------------------------------------- first-time tips
   // The first time something new shows up, Mbok Darmi stops the clock and explains it.
   function tipOnce(id, text, target) {
-    if (!S || !WR.Coach || S.tutorial || S.phase !== 'playing' || WR.Coach.seen(id)) return false;
+    if (!S || S.net || !WR.Coach || S.tutorial || S.phase !== 'playing' || WR.Coach.seen(id)) return false;
     if (S.tipPause || (S.lastTipAt != null && S.elapsed - S.lastTipAt < 7)) return false; // one at a time; the rest come later
     const shown = WR.Coach.show(id, [{ text, target, scroll: true }], () => {
       if (!S) return;
@@ -1506,6 +2062,14 @@
     gossip: '<b>Bu RT</b> 🧕🏻 knows everyone. Serve her and she <b>brings two friends</b> right away!',
     seleb: '<b>Selebgram Sasa</b> 🤳 posts about your warung. Serve her <b>fast</b> (green bar) and you go <b>viral</b>: the next 3 customers pay x3. If she waits too long, a bad review keeps people away for a bit!',
     critic: 'The <b>food critic</b> 🧐 always orders your <b>most expensive dish</b>. Get it to him and he pays x3!',
+    mhs: 'A <b>student</b> 🧑🏻‍🎓 on a budget: one cheap thing, and they pay a bit less. But they wait very patiently!',
+    polisi: '<b>Pak Polisi</b> 👮🏽 keeps everyone calm. Serve him and <b>every waiting customer</b> gets more patience!',
+    hero: 'The <b>little superhero</b> 🦸🏻 loves combos: the higher your <b>combo</b> 🔥, the more they pay (up to x3)!',
+    biduan: 'The <b>dangdut singer</b> 💃🏽 starts a <b>party</b> when you serve her: for 10 seconds customers come faster and pay +25%!',
+    pemadam: '<b>Pak Pemadam</b> 🧑🏽‍🚒 is in a hurry, but serve him and he <b>cleans up to 3 messes</b> for you!',
+    nikah: 'A <b>wedding order</b> 👰🏻! Lots of food for the guests and it pays x2.2. Finish it for <b>+3 combo</b>!',
+    turis: 'A <b>tourist</b> 📷 wants to try your <b>newest food</b>, and pays x2!',
+    tani: '<b>Pak Tani</b> 👨🏽‍🌾 brings fresh crops: serve him and he <b>refills your shelf</b> with 3 of each good!',
   };
 
   // Day 1 lesson: cook, serve, clean. One short line each; the clock waits.
@@ -1669,7 +2233,7 @@
     WR.audio.stopMusic();
     WR.audio.setTempo(1);
     WR.audio.sfx.end();
-    document.body.classList.remove('rush', 'shop-closed', 'fever');
+    document.body.classList.remove('rush', 'shop-closed', 'fever', 'party');
     S.closed = false;
     S.deepClean = 0;
     $('#btn-deep-clean').disabled = false;
@@ -1697,8 +2261,24 @@
       clean: Math.round(cleanliness()),
       stickers: S.newStickers.slice(),
     };
-    // Customers still waiting leave when the shutters come down.
-    waitingCustomers().forEach((c) => { if (!c.done) c.el.classList.add('leave-angry'); });
+    if (S.net) {
+      result.mode = S.net.mode;
+      result.team = Object.fromEntries(Object.entries(S.team).map(([k, v]) => [k, { ...v }]));
+      result.score = vsScore();
+      result.rival = S.rival ? { ...S.rival } : null;
+      if (isCoopHost()) {
+        S.fxq = [];
+        S.net.room.toAll(snapshot()); // the final numbers
+        const { served, coins, spent, combo, lost, place, racers, raceLine, stars, team, events } = result;
+        S.net.room.toAll({ t: 'end', r: { served, coins, spent, combo, lost, place, racers, raceLine, stars, team, events } });
+      }
+    }
+    shutters(result);
+  }
+
+  /** The day is over: customers leave, the shutters come down. */
+  function shutters(result) {
+    waitingCustomers().forEach((c) => { if (!c.done && c.el) c.el.classList.add('leave-angry'); });
     const el = $('#countdown');
     el.textContent = 'TUTUP!';
     el.classList.remove('show');
@@ -1711,12 +2291,36 @@
     }, 1400);
   }
 
+  /** Co-op guest: the host closed the warung. */
+  function endMirror(r) {
+    if (!S || S.phase === 'over' || !isGuest()) return;
+    S.phase = 'over';
+    WR.audio.stopMusic();
+    WR.audio.setTempo(1);
+    WR.audio.sfx.end();
+    document.body.classList.remove('rush', 'shop-closed', 'fever', 'party');
+    if (S.event) endEvent();
+    render();
+    const n = (k) => Math.max(0, Number(r && r[k]) || 0);
+    shutters({
+      mode: 'coop',
+      served: n('served'), coins: n('coins'), spent: n('spent'), combo: n('combo'), lost: n('lost'),
+      place: n('place') || 1, racers: n('racers') || 1,
+      raceLine: Array.isArray(r && r.raceLine) ? r.raceLine.slice(0, 6) : [],
+      stars: n('stars'), team: (r && r.team) || {}, events: Array.isArray(r && r.events) ? r.events : [],
+    });
+  }
+
   WR.Game = {
     start(profile, h, raceInfo, opts) {
       hooks = h || {};
       cancelAnimationFrame(rafId);
-      document.body.classList.remove('fever');
+      document.body.classList.remove('fever', 'party');
       S = buildState(profile, raceInfo);
+      S.net = (opts && opts.net) || null;
+      netT = 0;
+      document.body.classList.toggle('online', !!S.net);
+      renderNetBar();
       resetStallUi();
       renderStations();
       renderShelf();
@@ -1730,7 +2334,7 @@
       render();
       lastTs = performance.now();
       rafId = requestAnimationFrame(loop);
-      if (opts && opts.tutorial) {
+      if (opts && opts.tutorial && !S.net) {
         S.phase = 'playing';
         setTimeout(() => { if (S && S.phase === 'playing') tutGo(0); }, 300);
       } else countdown();
@@ -1740,6 +2344,8 @@
     preview(profile) {
       if (S) return;
       S = buildState(profile, null);
+      renderNetBar();
+      document.body.classList.remove('online');
       resetStallUi();
       renderStations();
       renderShelf();
@@ -1791,7 +2397,7 @@
     get cleaning() { return !!S && S.phase === 'clean'; },
     get paused() { return !!S && S.paused; },
     pause() {
-      if (!S || S.phase !== 'playing' || S.paused) return false;
+      if (!S || S.phase !== 'playing' || S.paused || S.net) return false; // friends can't be paused
       S.paused = true;
       WR.audio.stopMusic();
       return true;
@@ -1811,6 +2417,9 @@
     },
     abort() {
       if (!S) return;
+      document.querySelectorAll('.chef.remote').forEach((x) => x.remove());
+      document.body.classList.remove('online', 'fever', 'party');
+      $('#netbar').hidden = true;
       $('#coach').hidden = true;
       $('#spot').hidden = true;
       if (S.event) endEvent();
@@ -1840,6 +2449,18 @@
       if (k === ' ') { serveMostUrgent(); return true; }
       if (k === 'c') { setClosed(!S.closed); return true; }
       return false;
+    },
+    // Online play (see multi.js).
+    onNet(from, m) { try { onNet(from, m); } catch (e) { console.warn('net', e); } },
+    endMirror(r) { endMirror(r); },
+    get online() { return !!S && !!S.net; },
+    /** Co-op: a friend left in the middle of the day. */
+    netLeft(id) {
+      if (!S || !S.net) return;
+      const el = chefEl(id);
+      if (el) el.remove();
+      if (isVersus() && S.rival) S.rival.left = true;
+      S.net.players = S.net.players.filter((p) => p.id !== id);
     },
     // Exposed for the idle "attract" scene and tests.
     _state: () => S,

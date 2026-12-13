@@ -2118,3 +2118,150 @@ body.calm .claim-pop .cp-medal { animation: none; }
 .tr-body { align-items: stretch; }
 .tr-claim { padding: 8px 12px; font-size: 15px; }
 @media (max-width: 760px) { .tr-claim { padding: 7px 10px; font-size: 14px; } .tr-name { font-size: 15px; } }
+/* Biduan Dangdut's party */
+body.party .floor { box-shadow: inset 0 0 0 4px #ff5fa2, inset 0 0 46px rgba(255, 95, 162, .5); animation: partyGlow .5s steps(2) infinite; }
+@keyframes partyGlow { 50% { box-shadow: inset 0 0 0 4px #6ee7ff, inset 0 0 46px rgba(110, 231, 255, .5); } }
+body.calm.party .floor { animation: none; }
+@media (prefers-reduced-motion: reduce) { body.party .floor { animation: none; } }
+
+/* ================================================================
+   v13: play with friends — modes, lobby, versus bar, big co-op warung
+   ================================================================ */
+.mode-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 12px; }
+.mode-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 6px 9px; min-width: 0;
+  border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink); color: var(--ink);
+  background: linear-gradient(#fff, #f3e8d2); transition: transform .08s, box-shadow .08s;
+}
+.mode-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.mode-btn .mode-e { font-size: 26px; line-height: 1.1; }
+.mode-btn b { font-size: 16px; font-weight: 900; }
+.mode-btn small { font-size: 11px; font-weight: 800; color: #6b5b3e; line-height: 1.15; }
+.mode-btn.normal { background: linear-gradient(#fff3c4, var(--yellow)); }
+.mode-btn.coop { background: linear-gradient(#b8f5e8, #4fe0c3); }
+.mode-btn.versus { background: linear-gradient(#ffd0d5, #ff8a95); }
+
+.lobby-card { width: min(520px, 100%); }
+.lobby-sub { margin: 0 0 14px; font-size: 15px; line-height: 1.4; color: #4a3f5e; }
+.lobby-or { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; color: #8a7a5c; font-size: 13px; font-weight: 800; }
+.lobby-or::before, .lobby-or::after { content: ''; flex: 1; border-top: 2px dashed #e0d2b6; }
+.join-row { display: flex; gap: 8px; justify-content: center; }
+.join-row input {
+  width: 9.5ch; font: 900 30px/1 var(--font); letter-spacing: .25em; text-transform: uppercase; text-align: center;
+  padding: 10px 6px 10px 14px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink);
+}
+.join-row input::placeholder { color: #d4c7ad; }
+.join-row .btn { font-size: 20px; }
+.room-code-box {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; margin-bottom: 12px;
+  background: #fff; border: 3px dashed var(--teal); border-radius: 18px;
+}
+.room-code-box small { font-size: 12px; font-weight: 900; color: #8a7a5c; text-transform: uppercase; letter-spacing: .08em; }
+.room-code-box b { font-size: 46px; font-weight: 900; letter-spacing: .22em; line-height: 1; padding-left: .22em; color: var(--ink); }
+.room-players { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.room-player {
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px; text-align: left;
+  background: #fff; border: 2px solid #eadfc8; border-radius: 14px;
+}
+.room-player.me { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(34, 195, 166, .25); }
+.room-player.empty { background: transparent; border-style: dashed; color: #a39577; }
+.rp-face { font-size: 28px; width: 34px; text-align: center; }
+.rp-txt { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.rp-name { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-txt small { font-size: 12px; font-weight: 800; color: #8a7a5c; }
+.rp-link { font-size: 12px; font-weight: 900; color: var(--teal-d); white-space: nowrap; }
+.room-status { margin: 4px 0; font-weight: 800; color: #4a3f5e; }
+.lobby-msg { min-height: 1.2em; margin: 8px 0 0; font-weight: 800; color: #4a3f5e; }
+.lobby-msg[data-kind="bad"] { color: var(--red-d); }
+.lobby-safe { font-size: 12px; color: #8a7a5c; margin: 8px 0 0; }
+
+/* The bar above the warung in an online match */
+.netbar {
+  position: relative; z-index: 4; width: calc(100% - 24px); max-width: 1100px; margin-top: 6px;
+  display: flex; align-items: center; gap: 8px; color: #fff;
+}
+.netbar[hidden] { display: none; }
+.vs-side {
+  flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 10px; border-radius: 14px;
+  background: rgba(255, 255, 255, .1); border: 2px solid rgba(255, 255, 255, .18); transition: background .2s, border-color .2s;
+}
+.vs-side.them { flex-direction: row-reverse; text-align: right; }
+.vs-side.lead { background: rgba(255, 201, 60, .22); border-color: var(--yellow); }
+.vs-face { font-size: 28px; line-height: 1; }
+.vs-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.vs-name { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-served { font-size: 12px; font-weight: 800; opacity: .85; }
+.vs-coins { font-size: 22px; font-weight: 900; white-space: nowrap; color: #ffe08a; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
+.vs-mid { flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 70px; }
+.vs-mid b { font-size: 18px; font-weight: 900; color: var(--yellow); text-shadow: 0 2px 0 var(--red-d); }
+.vs-tug { position: relative; width: 100%; height: 8px; border-radius: 6px; background: #ff7a85; overflow: hidden; }
+.vs-tug i { position: absolute; inset: 0; background: var(--teal); transform-origin: left; transform: scaleX(.5); transition: transform .4s; }
+.netbar.coop { flex-wrap: wrap; justify-content: center; }
+.team-label { font-weight: 900; font-size: 14px; color: #b8f5e8; }
+.team-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 6px; border-radius: 999px;
+  background: rgba(255, 255, 255, .12); border: 2px solid rgba(255, 255, 255, .2); font-size: 13px; max-width: 160px;
+}
+.team-chip.me { border-color: var(--teal); }
+.tc-face { font-size: 18px; }
+.tc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-n { font-style: normal; font-weight: 900; color: #ffe08a; }
+.tc-n::before { content: '👥'; margin-right: 2px; }
+
+/* Friends' chefs in a co-op kitchen */
+.chef.remote .chef-name { background: var(--teal-d); }
+.chef.remote { opacity: .97; }
+
+/* A big co-op warung: two rows of stools */
+.stall.big .street { min-height: 380px; --road: 16%; }
+.topdown .seats.two-rows { grid-template-rows: 1fr 1fr; row-gap: 2px; }
+.topdown .seats.two-rows .seat { height: auto; min-height: 0; }
+body.online #btn-pause { display: none; }
+
+/* Results with friends */
+.mres-sub { margin: 4px 0 12px; font-size: 15px; color: #4a3f5e; }
+.mres-board { display: grid; gap: 6px; margin: 0 0 8px; }
+.mres-row {
+  display: grid; grid-template-columns: 36px 1fr auto auto; align-items: center; gap: 10px; padding: 6px 12px;
+  background: #fff; border: 2px solid #eadfc8; border-radius: 14px; text-align: left;
+}
+.mres-row.me { border-color: var(--teal); }
+.mr-face { font-size: 26px; text-align: center; }
+.mr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mr-a, .mr-b { font-weight: 900; white-space: nowrap; }
+.mres-reward { font-size: 16px; padding: 10px; border-radius: 14px; background: #fff3c4; border: 2px solid var(--yellow); margin: 6px 0 0; }
+.mres-reward:empty { display: none; }
+
+@media (max-width: 760px) {
+  .mode-btn small { font-size: 10px; }
+  .mode-btn b { font-size: 14px; }
+  .netbar { width: calc(100% - 12px); gap: 4px; }
+  .vs-side { padding: 3px 6px; gap: 5px; }
+  .vs-face { font-size: 22px; }
+  .vs-coins { font-size: 17px; }
+  .vs-mid { width: 46px; }
+  .stall.big .street { min-height: 360px; --road: 14%; }
+  .topdown .seats.two-rows .stool { width: 40px; height: 40px; margin-left: -20px; }
+  .mres-row { grid-template-columns: 30px 1fr auto auto; gap: 6px; padding: 5px 8px; font-size: 14px; }
+}
+body.online .floor .chef .chef-name { opacity: 1; }
+@media (max-width: 760px) {
+  .netbar.coop { gap: 4px; }
+  .team-label { display: none; }
+  .team-chip { padding: 2px 7px 2px 4px; font-size: 12px; max-width: 120px; }
+  .team-chip .tc-name { max-width: 56px; }
+}
+/* The big co-op warung needs more room than one screen: the page scrolls (like on phones),
+   and the two rows of customers are a bit more compact. */
+body.big-stall { overflow-y: auto; overscroll-behavior-y: none; }
+body.big-stall #app { height: auto; min-height: 100%; }
+body.big-stall .hud { position: sticky; top: 0; z-index: 20; background: linear-gradient(rgba(27, 21, 53, .96), rgba(27, 21, 53, .88)); padding-bottom: 6px; }
+body.big-stall .stall.topdown { flex: none; overflow: clip; }
+.stall.big .street { min-height: 350px; --road: 12%; }
+.seats.two-rows .customer:not(.borong) .cname, .seats.two-rows .ctag { display: none; }
+.seats.two-rows .face { font-size: 52px; }
+.seats.two-rows .bubble { margin-bottom: 6px; }
+@media (max-width: 760px) {
+  .stall.big .street { min-height: 330px; --road: 10%; }
+  .seats.two-rows .face { font-size: 34px; }
+}

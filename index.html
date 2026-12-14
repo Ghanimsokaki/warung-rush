@@ -194,6 +194,7 @@
         <div class="hub-stats" id="hub-stats"></div>
         <div class="hub-settings">
           <button class="chip-btn" id="btn-account" title="Log in to join the public leaderboard and save online">🔐 Log in</button>
+          <button class="chip-btn" id="btn-age" title="Your age sets how patient customers are and how big orders get">🧑‍🎓 Age</button>
           <button class="chip-btn" id="btn-hub-tut" title="Play Mbok Darmi's tutorial again">🎓 Tutorial</button>
           <button class="chip-btn" id="btn-calm" title="Fewer moving and flashing effects">🌙 Calm effects</button>
           <button class="chip-btn" id="btn-lang" title="Choose your language" data-noi18n>🌐 English</button>
@@ -213,6 +214,18 @@
           <button class="lang-choice" data-first-lang="id"><span>🇮🇩</span><b>Bahasa Indonesia</b><small>Main dalam Bahasa Indonesia</small></button>
         </div>
         <p class="lang-note">You can change it later in 🌐 · Bisa diganti nanti di 🌐</p>
+      </div>
+    </section>
+
+    <!-- ============ AGE (first visit, and from the hub) ============ -->
+    <section class="screen hidden" id="screen-age">
+      <div class="card age-card">
+        <div class="lang-wave">🎂</div>
+        <h2>How old are you?</h2>
+        <p class="age-sub">Mbok Darmi sets the game for you: younger chefs get more patient customers and smaller orders. You can change it any time.</p>
+        <div class="age-choices" id="age-choices"></div>
+        <p class="age-note">🔒 Only used to set the game. It stays on this device.</p>
+        <button class="link-btn" id="age-skip">Skip: play the normal game</button>
       </div>
     </section>
 
@@ -395,6 +408,7 @@
           <li><span class="big-e">🍽</span><div><b>Tap the tray</b> under a station (or tap a <b>customer</b>) to hand food over. The most impatient customer is served first.</div></li>
           <li><span class="big-e">🍽️</span><div>From level 4 the <b>Meja Racik</b> opens: <b>combine two foods</b> into a special dish, like 🧋+🍤 → 🍱 Paket Hemat. Tap the dish to combine one of each ingredient, then serve it. Merged dishes pay <b>much more</b> than the two foods alone. Serving a customer who wants one combines it for you if the ingredients are ready.</div></li>
           <li><span class="big-e">🎭</span><div><b>Special customers</b> drop by as you level up: 👴🏽 Opa Sabar waits forever, 🧒🏻 school kids are in a hurry, 👷🏽‍♂️ Pak Kuli orders a big pile, 🧑🏽🛵 Mas Ojol has a delivery order, 🧕🏻 Bu RT brings her friends, 💁🏻‍♀️ Selebgram Sasa makes you <b>viral</b> (x3 coins) if you serve her fast, and 🧐 the food critic wants your best dish and pays x3. Later you meet 🧑🏻‍🎓 a student on a budget, 👮🏽 Pak Polisi (everyone waits longer), 🦸🏻 a little superhero (pays more for a big combo), 💃🏽 a dangdut singer (party: faster customers, +25% coins), 🧑🏽‍🚒 Pak Pemadam (cleans up for you), 👰🏻 a wedding order (+3 combo), 📷 a tourist (wants your newest food, pays x2) and 👨🏽‍🌾 Pak Tani (refills your shelf).</div></li>
+          <li><span class="big-e">🎂</span><div><b>Your age</b>: tap <b>Age</b> in your warung to change it. Younger chefs get more patient customers, more time between them, smaller orders and an earlier break reminder. Adults get a faster, harder game. It is only used to set the game and stays on this device.</div></li>
           <li><span class="big-e">👫</span><div><b>Play with friends</b>: pick <b>🤝 Co-op</b> to run one big warung with 2–5 friends (more stools, more customers), or <b>⚔️ Versus</b> to race a friend side by side: after 90 seconds, the most money wins. Make a room and share the 4-letter code, or type a friend's code to join. Everyone gets the same kitchen, and you take coins and XP home to your own warung.</div></li>
           <li><span class="big-e">⏳</span><div>The <b>⏳ bar</b> under each customer is their <b>patience</b>, with the <b>seconds</b> they will still wait. It goes green → yellow → red. If it runs out, they walk out. A clean, cozy warung makes them wait longer.</div></li>
           <li><span class="big-e">🗄️</span><div><b>Shelf goods</b> are ready to sell but run out. Tap <b>📦</b> to order a cargo crate; the 🚚 truck brings it in a few seconds.</div></li>

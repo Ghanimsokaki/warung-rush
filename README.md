@@ -37,6 +37,7 @@ on-device board).
 | 🧑‍🍳 **Character** | Your name, face, apron color and hat. You see the warung from above: your character walks around the floor, cooks, carries food and sweeps |
 | ⭐ **Levels** | 30 levels. Every customer served is 1 XP, and each level unlocks something (see the level road in-game). After level 30, every 120 XP earns a 🌟 **Juragan star** and a chest of coins |
 | 🏅 **Trophies** | 12 big goals (customers served, days played, combos, race wins, stars, coins, perfect serves, VIPs, merged dishes, cleaning…), each with 🥉 🥈 🥇 💎 medals. Reach a medal and tap **Claim!** for coins and XP |
+| 🎂 **Age** | Asked once after the language (change it any time from the hub chip). Five groups, 5–7 to 18+, set customer patience (×1.6 down to ×0.88), how often customers come, order size (little chefs get at most 2 different things, rarely doubles) and when the break reminder shows (20 to 60 minutes). In co-op the host's age sets the pace; in versus each player keeps their own, so a kid can race a parent. Kept on this device only: it is never uploaded |
 | 📖 **Album** | Stickers to collect: every food, shelf good, merged dish, special customer and event. You get one the first time it happens, with coins after the day, and a big bonus for every full page |
 
 **Three ways to play.** Under the sign:

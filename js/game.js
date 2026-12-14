@@ -159,10 +159,11 @@
       spawnT: 0.6,
       helperLvl: g.helper || 0,
       helperT: 1,
-      patienceMult: (1 + 0.12 * (g.patience || 0)) * (1 + fb.patience),
+      age: WR.ageInfo(profile.age),
+      patienceMult: (1 + 0.12 * (g.patience || 0)) * (1 + fb.patience) * WR.ageInfo(profile.age).patience,
       stirMult: fb.stir,
       decorIds: (profile.decor || []).map((d) => d.id),
-      spawnMult: Math.pow(0.9, g.banner || 0) * ((profile.arena && profile.arena.spawn) || 1),
+      spawnMult: Math.pow(0.9, g.banner || 0) * ((profile.arena && profile.arena.spawn) || 1) * WR.ageInfo(profile.age).spawn,
       net: null,
       fxq: [],     // co-op host: effects for the guests, sent with the next snapshot
       team: {},    // co-op: customers and coins per player
@@ -812,7 +813,8 @@
     const cooked = S.stations.map((s) => s.p);
     const goods = S.shelf.map((s) => s.p);
     const avail = cooked.length + goods.length;
-    const maxLines = Math.min(avail, progress < 0.25 ? 1 : progress < 0.6 ? 2 : 3);
+    const small = S.age.lines < 3; // little chefs: smaller orders
+    const maxLines = Math.min(avail, S.age.lines, progress < 0.25 ? 1 : progress < 0.6 ? 2 : 3);
     const r = Math.random();
     const lines = clamp(r < 0.5 ? 1 : r < 0.85 ? 2 : 3, 1, maxLines);
     // Bias slightly toward newer (better) products so upgrades matter.
@@ -829,9 +831,9 @@
       if (!chosen.includes(p)) chosen.push(p);
     }
     return chosen.map((p) => {
-      if (S.byId[p.id].merge) return { pid: p.id, qty: Math.random() < 0.15 ? 2 : 1, got: 0 };
-      if (S.byId[p.id].shelf) return { pid: p.id, qty: Math.random() < 0.3 ? 2 : 1, got: 0 };
-      const qty = p.batch > 1 ? 1 + Math.floor(Math.random() * 3) : Math.random() < 0.2 + progress * 0.2 ? 2 : 1;
+      if (S.byId[p.id].merge) return { pid: p.id, qty: !small && Math.random() < 0.15 ? 2 : 1, got: 0 };
+      if (S.byId[p.id].shelf) return { pid: p.id, qty: Math.random() < (small ? 0.12 : 0.3) ? 2 : 1, got: 0 };
+      const qty = p.batch > 1 ? 1 + Math.floor(Math.random() * (small ? 2 : 3)) : Math.random() < (small ? 0.1 : 0.2 + progress * 0.2) ? 2 : 1;
       return { pid: p.id, qty, got: 0 };
     });
   }

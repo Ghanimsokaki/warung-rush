@@ -119,6 +119,20 @@ test('special customers are well formed and fit in a normal day', () => {
   assert.ok(WR.FACES.length >= 40);
 });
 
+test('age groups: younger chefs get an easier game, the default is the normal one', () => {
+  assert.strictEqual(WR.AGES.length, 5);
+  assert.strictEqual(WR.ageInfo(null).id, '14');
+  assert.strictEqual(WR.ageInfo('nope').patience, 1);
+  for (let i = 1; i < WR.AGES.length; i++) {
+    const a = WR.AGES[i - 1], b = WR.AGES[i];
+    assert.ok(a.patience > b.patience, `${a.id} is more patient than ${b.id}`);
+    assert.ok(a.spawn > b.spawn, `${a.id} has customers further apart than ${b.id}`);
+    assert.ok(a.breakMin < b.breakMin, `${a.id} gets a break sooner than ${b.id}`);
+    assert.ok(a.lines <= b.lines);
+  }
+  for (const a of WR.AGES) assert.ok(a.icon && a.label && a.name && a.desc && a.lines >= 1, a.id);
+});
+
 test('merge and special missions only appear once they make sense', () => {
   const ids = (L) => WR.MISSIONS.filter((t) => L >= t.min).map((t) => t.id);
   assert.ok(!ids(1).includes('mergeSum'));

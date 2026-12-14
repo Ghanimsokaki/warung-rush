@@ -19,6 +19,7 @@
     return {
       name: (real && real.name) || 'Juragan',
       character: { ...((real && real.character) || {}) },
+      age: real && real.age, // co-op: the host's age sets the pace; versus: your own
       level: a.level,
       coins: 0, // money made in the match: the same number in the top bar and the VS bar
       house: 0,

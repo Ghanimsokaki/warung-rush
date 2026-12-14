@@ -29,6 +29,7 @@
       upgrades: { owned: { esteh: true, gorengan: true, kerupuk: true, tehkotak: true }, speed: {}, price: {}, g: {} },
       stats: { rounds: 0, totalServed: 0, totalCoins: 0, bestServed: 0, bestCoins: 0, bestCombo: 0, wins: 0 },
       settings: { sound: true, calm: true },
+      age: null, // age group id from WR.AGES: sets the difficulty. Never uploaded.
       missions: [],
       streak: {},
       tutorialDone: false,
@@ -100,6 +101,7 @@
   function cloudProfile() {
     const p = JSON.parse(JSON.stringify(profile));
     delete p.account;
+    delete p.age; // stays on this device
     return p;
   }
   function scheduleCloud(ms = 8000) {
@@ -342,6 +344,7 @@
     'screen-trophies': renderTrophies,
     'screen-album': renderAlbum,
     'screen-lobby': () => WR.Multi.renderLobby(),
+    'screen-age': renderAge,
   };
 
   // ---------------------------------------------------------------- admin panel
@@ -1019,14 +1022,48 @@
   }
 
   // ---------------------------------------------------------------- healthy play
-  // After 40 minutes of playing, the results screen suggests a short break (again every 40 minutes).
-  const BREAK_MS = 40 * 60 * 1000;
+  // After a while (20 minutes for the youngest chefs, up to 60 for adults), the results
+  // screen suggests a short break, and again every time that much more has passed.
   let playStart = 0;
   let breaksShown = 0;
   function breakDue() {
-    if (!playStart || Date.now() - playStart < BREAK_MS * (breaksShown + 1)) return false;
-    breaksShown = Math.floor((Date.now() - playStart) / BREAK_MS);
+    const ms = WR.ageInfo(profile.age).breakMin * 60 * 1000;
+    if (!playStart || Date.now() - playStart < ms * (breaksShown + 1)) return false;
+    breaksShown = Math.floor((Date.now() - playStart) / ms);
     return true;
+  }
+
+  // ---------------------------------------------------------------- age
+  // Asked once, after the language. Younger chefs get more patient customers,
+  // fewer of them at a time and smaller orders. Change it any time from the hub.
+  function renderAge() {
+    const box = $('#age-choices');
+    if (!box) return;
+    box.innerHTML = WR.AGES.map((a) => `
+      <button class="age-choice${profile.age === a.id ? ' on' : ''}" data-age="${a.id}">
+        <span class="age-i">${a.icon}</span>
+        <span class="age-t"><b>${a.label}</b><small>${a.name}</small></span>
+        <span class="age-d">${a.desc}</span>
+      </button>`).join('');
+    $('#age-skip').classList.toggle('hidden', !!profile.age);
+  }
+  function renderAgeChip() {
+    const b = $('#btn-age');
+    if (!b) return;
+    const a = WR.ageInfo(profile.age);
+    b.textContent = `${a.icon} Age: ${a.label}`;
+  }
+  function chooseAge(id) {
+    WR.audio.sfx.click();
+    const first = !profile.age;
+    profile.age = WR.ageInfo(id).id;
+    saveProfile(true);
+    renderAgeChip();
+    const a = WR.ageInfo(profile.age);
+    if (!profile.welcomed) { welcome(); return; }
+    show('screen-hub');
+    toast(first ? `${a.icon} ${a.name}! Mbok Darmi set the game for you.` : `${a.icon} Game set for ${a.name}`);
+    if (first && !WR.Multi.fromUrl() && !maybeDailyGift()) setTimeout(maybeHubTour, 600);
   }
 
   // ---------------------------------------------------------------- play
@@ -1881,6 +1918,9 @@
     $('#btn-replay-tut').addEventListener('click', replayTutorial);
     $('#btn-hub-tut').addEventListener('click', replayTutorial);
     $$('[data-first-lang]').forEach((b) => b.addEventListener('click', () => chooseFirstLang(b.dataset.firstLang)));
+    $('#age-choices').addEventListener('click', (e) => { const b = e.target.closest('[data-age]'); if (b) chooseAge(b.dataset.age); });
+    $('#age-skip').addEventListener('click', () => chooseAge('14'));
+    $('#btn-age').addEventListener('click', () => { WR.audio.sfx.click(); show('screen-age'); });
     $('#btn-clean-done').addEventListener('click', finishClean);
 
     // Reset only wipes this device. It never calls the account API, so the online save stays.
@@ -1954,13 +1994,16 @@
       finishClean,
     });
     renderAccountChip();
+    renderAgeChip();
     refreshMe();
     show('screen-hub', false);
     if (!profile.welcomed) {
-      // First visit: choose the language, then create your character, then the tutorial.
+      // First visit: choose the language, then your age, then create your character, then the tutorial.
       if (!WR.i18n.chosen) show('screen-lang');
+      else if (!profile.age) show('screen-age');
       else welcome();
-    } else if (!WR.Multi.fromUrl() && !maybeDailyGift()) setTimeout(maybeHubTour, 600);
+    } else if (!profile.age) show('screen-age'); // players from before ages: asked once
+    else if (!WR.Multi.fromUrl() && !maybeDailyGift()) setTimeout(maybeHubTour, 600);
     if (WR.leaderboard.publicAvailable()) WR.leaderboard.flushPending().catch(() => {});
     if (loggedIn() && !profile.account.syncedAt) scheduleCloud(3000);
   }
@@ -1976,7 +2019,8 @@
     WR.audio.sfx.click();
     // Another language reloads the page; the character screen follows after the reload.
     if (WR.i18n.choose(code)) return;
-    welcome();
+    if (!profile.age) show('screen-age');
+    else welcome();
   }
   function replayTutorial() {
     WR.audio.sfx.click();

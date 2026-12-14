@@ -157,6 +157,17 @@ WR.SPECIALS = [
   { id: 'tani',    face: '👨🏽‍🌾', badge: '🌾', name: 'Pak Tani',         tag: 'Brings fresh crops', level: 17, chance: 0.018, patience: 1.2, effect: 'crops' },
 ];
 // At most this share of customers is special, however many you've unlocked.
+// How old is the chef? Sets how patient customers are, how fast they come,
+// how big orders get and when Mbok Darmi suggests a break. Only kept on this device.
+WR.AGES = [
+  { id: '5', icon: '🐣', label: '5–7', name: 'Little chef', patience: 1.6, spawn: 1.35, lines: 2, breakMin: 20, desc: 'Very patient customers and small orders' },
+  { id: '8', icon: '🧒', label: '8–10', name: 'Young chef', patience: 1.3, spawn: 1.15, lines: 3, breakMin: 30, desc: 'Patient customers, a calm pace' },
+  { id: '11', icon: '🧑', label: '11–13', name: 'Junior chef', patience: 1.12, spawn: 1.05, lines: 3, breakMin: 40, desc: 'A little extra help' },
+  { id: '14', icon: '🧑‍🎓', label: '14–17', name: 'Chef', patience: 1, spawn: 1, lines: 3, breakMin: 45, desc: 'The normal game' },
+  { id: '18', icon: '🧑‍💼', label: '18+', name: 'Master chef', patience: 0.88, spawn: 0.92, lines: 3, breakMin: 60, desc: 'Faster, less patient customers: a real challenge' },
+];
+WR.ageInfo = (id) => WR.AGES.find((a) => a.id === id) || WR.AGES[3];
+
 WR.SPECIAL_MAX = 0.28;
 /** The special customers who can come at this level, with their chances (scaled down to SPECIAL_MAX in total). */
 WR.specialOdds = function (level) {

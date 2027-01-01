@@ -254,9 +254,9 @@
       : { best: Math.round(18 * (1 + 0.6 * (n - 1))), team: true };
     app.hideScreens();
     WR.audio.unlock();
+    WR.Goals.newDay();
     const p = app.profile();
     $('#sign-name').textContent = (p.name || 'Rush').toUpperCase();
-    $('#hud-day').textContent = room.mode === 'versus' ? '⚔️' : '🤝';
     WR.Game.start(WR.arenaProfile(room.mode, n, p), { onEnd: onMatchEnd }, info, {
       net: { mode: room.mode, host: room.isHost, room, me: room.me.id, players: list },
     });

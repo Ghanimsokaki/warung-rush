@@ -16,26 +16,41 @@
     box.className = 'coach tipbox';
     box.hidden = true;
     box.innerHTML = `
-      <div class="coach-face">👵🏽</div>
+      <div class="coach-face">${WR.Art.person('👵🏽', { look: 'mbok' })}</div>
       <div class="coach-body">
         <b class="coach-name">Mbok Darmi</b>
         <p class="tip-text"></p>
         <div class="coach-row">
           <span class="coach-steps tip-steps"></span>
           <button class="link-btn tip-skip">Skip</button>
-          <button class="btn btn-primary tip-next">Got it!</button>
+          <button class="btn btn-go tip-next">Got it!</button>
         </div>
       </div>`;
     document.getElementById('app').appendChild(box);
     const spot = document.createElement('div');
     spot.id = 'tip-spot';
-    spot.className = 'spot tip-spot';
+    spot.className = 'spot';
     spot.hidden = true;
     spot.innerHTML = '<span class="spot-arrow">👇</span>';
     document.getElementById('app').appendChild(spot);
     box.querySelector('.tip-next').addEventListener('click', next);
     box.querySelector('.tip-skip').addEventListener('click', skip);
     return box;
+  }
+
+  /** Put the spotlight on something, and the speech bubble where it isn't in the way. */
+  function point(spot, box, target) {
+    if (!target || !target.getClientRects().length) { spot.hidden = true; return false; }
+    const r = target.getBoundingClientRect();
+    const pad = 6;
+    spot.hidden = false;
+    spot.style.left = r.left - pad + 'px';
+    spot.style.top = r.top - pad + 'px';
+    spot.style.width = r.width + pad * 2 + 'px';
+    spot.style.height = r.height + pad * 2 + 'px';
+    spot.classList.toggle('below', r.top < 90);
+    box.classList.toggle('at-top', r.top + r.height / 2 > innerHeight * 0.5);
+    return true;
   }
 
   const seen = (id) => !!(profile && profile.seenTips && profile.seenTips[id]);
@@ -58,7 +73,7 @@
     const many = cur.steps.length > 1;
     box.querySelector('.tip-steps').innerHTML = many ? cur.steps.map((_, j) => `<i class="${j < cur.i ? 'done' : j === cur.i ? 'on' : ''}"></i>`).join('') : '';
     box.querySelector('.tip-skip').hidden = !many || cur.i === cur.steps.length - 1;
-    box.querySelector('.tip-next').textContent = step.next || (cur.i < cur.steps.length - 1 ? 'Next ▶' : 'Got it!');
+    box.querySelector('.tip-next').textContent = step.next || (cur.i < cur.steps.length - 1 ? 'Next' : 'Got it!');
     box.classList.remove('pop');
     void box.offsetWidth;
     box.classList.add('pop');
@@ -69,27 +84,14 @@
   }
 
   function place(step) {
-    const spot = $('#tip-spot');
     const box = el();
     const target = step.target && step.target();
-    if (!target || !target.getBoundingClientRect || !target.getClientRects().length) {
-      spot.hidden = true;
-      box.classList.toggle('at-top', !!step.top); // keep the buttons at the bottom free
-      return;
-    }
+    if (!point($('#tip-spot'), box, target)) { box.classList.toggle('at-top', !!step.top); return; } // keep the buttons at the bottom free
     const r = target.getBoundingClientRect();
-    if (step.scroll !== false && (r.bottom > window.innerHeight || r.top < 0) && !step._scrolled) {
+    if ((r.bottom > innerHeight || r.top < 0) && !step._scrolled) {
       step._scrolled = true;
       target.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
-    const pad = 6;
-    spot.hidden = false;
-    spot.style.left = r.left - pad + 'px';
-    spot.style.top = r.top - pad + 'px';
-    spot.style.width = r.width + pad * 2 + 'px';
-    spot.style.height = r.height + pad * 2 + 'px';
-    spot.classList.toggle('below', r.top < 90);
-    box.classList.toggle('at-top', r.top + r.height / 2 > window.innerHeight * 0.5);
   }
 
   function next() {
@@ -120,6 +122,7 @@
     use(p, saveFn) { profile = p; save = saveFn || save; },
     seen,
     mark,
+    point,
     get open() { return queue.length > 0; },
     /**
      * Show tips once. steps: [{ text, target?: () => Element, next? }].

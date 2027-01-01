@@ -23,8 +23,9 @@ on-device board).
 
 ## How it plays
 
-**Your warung (the hub).** Between days you're in your shop with the sign set to *TUTUP* (closed). Flip it to
-**BUKA** (open) to start a 90-second day. The areas:
+**Your warung.** Between days you see the front of your stall. Tap **Open the warung** to start a 90-second day.
+The menu has five buttons: **Warung** (home), **Shop** (Computer, Shelf, Factory, Furniture, House), **Goals**
+(Trophies, Album, Levels), **Ranking**, and **You** (Character, Account, Settings, Help). What's in them:
 
 | Area | What you do there |
 |---|---|
@@ -34,10 +35,10 @@ on-device board).
 | 🛋️ **Furniture** (Toko Perabot) | Buy **decor** (plants, lanterns, a sofa, an aquarium, a disco ball… each adds *cozy* points: +1 % customer patience per point, up to 30 %) and **kitchen tools** (big kettle, chef knife, service bell, rice cooker…, each with its own bonus). Tap **🛠️ Arrange** to drag everything anywhere in your warung, move it again, or put it away. Things only work while they're placed |
 | 🏠 **House** | Move from a tent to a sultan's palace. Each house adds +6% coins to every sale and shows on the leaderboard |
 | 🧹 **Clean up** | Sweep away trash and spills left from the last day. A dirty warung makes customers impatient and they tip less |
-| 🧑‍🍳 **Character** | Your name, face, apron color and hat. You see the warung from above: your character walks around the floor, cooks, carries food and sweeps |
+| 🧑‍🍳 **Character** | Your name, face, apron color and hat. Your character walks behind the counter, cooks, carries food and sweeps |
 | ⭐ **Levels** | 30 levels. Every customer served is 1 XP, and each level unlocks something (see the level road in-game). After level 30, every 120 XP earns a 🌟 **Juragan star** and a chest of coins |
 | 🏅 **Trophies** | 12 big goals (customers served, days played, combos, race wins, stars, coins, perfect serves, VIPs, merged dishes, cleaning…), each with 🥉 🥈 🥇 💎 medals. Reach a medal and tap **Claim!** for coins and XP |
-| 🎂 **Age** | Asked once after the language (change it any time from the hub chip). Five groups, 5–7 to 18+, set customer patience (×1.6 down to ×0.88), how often customers come, order size (little chefs get at most 2 different things, rarely doubles) and when the break reminder shows (20 to 60 minutes). In co-op the host's age sets the pace; in versus each player keeps their own, so a kid can race a parent. Kept on this device only: it is never uploaded |
+| 🎂 **Age** | Asked once after the language (change it any time in Settings). Five groups, 5–7 to 18+, set customer patience (×1.6 down to ×0.88), how often customers come, order size (little chefs get at most 2 different things, rarely doubles) and when the break reminder shows (20 to 60 minutes). In co-op the host's age sets the pace; in versus each player keeps their own, so a kid can race a parent. Kept on this device only: it is never uploaded |
 | 📖 **Album** | Stickers to collect: every food, shelf good, merged dish, special customer and event. You get one the first time it happens, with coins after the day, and a big bonus for every full page |
 
 **Three ways to play.** Under the sign:
@@ -185,25 +186,48 @@ board off.
 
 ```
 index.html          screens and layout
-css/style.css       all styling and animation
-js/i18n.js          language setting: swaps English text for the chosen language as the page changes
-js/i18n-id.js       Bahasa Indonesia dictionary (English text → Indonesian; {} marks a changing part)
-js/config.js        leaderboard URL
-js/data.js          products, shelf goods, upgrades, events, houses, levels, own dishes, furniture, balancing
-js/db.js            IndexedDB wrapper (memory fallback in private modes)
-js/audio.js         synthesized sound effects and music (Web Audio, no files)
-js/leaderboard.js   local + public leaderboard, offline queue, account requests
-js/coach.js         Mbok Darmi's tips: tours, first-visit and first-time explanations
-js/decor.js         furniture in the warung and the drag-and-drop Arrange mode
-js/game.js          the 90-second day: customers, stations, shelf, cargo, race, events, character, dirt, tutorial,
-                    and online play (co-op snapshots and guest taps, versus scores)
+css/base.css        colours, fonts, buttons, messages, Mbok Darmi's speech bubble
+css/play.css        the day: top bar, street, customers, counter, kitchen (one screen on every size)
+css/pages.css       home, menu, pages, windows, results
+css/admin.css       the admin panel
+
+The day
+js/engine.js        the 90-second day as a pure simulation: no page code, reports events, unit-tested
+js/stage.js         draws a day and turns its events into pictures, words and sound
+js/sparks.js        flying coins, stars, confetti and rain on one canvas
+js/lesson.js        the first-day lesson and first-time explanations
+js/netplay.js       one day shared online: co-op snapshots and guest taps, versus scores
+js/game.js          runs a day: simulation + stage + lesson + online, keyboard, clean-up mode
+
+Pictures
+js/icons.js         original SVG art for food, tools, places and icons, keyed by emoji
+js/art.js           people with live expressions, your chef, and the emoji-to-picture swap
+js/scene.js         the night street and the front of your warung
+
+Everything around it
+js/ui.js            screens, menu, page tabs, toasts, questions, first-visit tips
+js/profile.js       your save: loading older versions, saving, the online copy
+js/shop.js          computer, shelf, factory, furniture, house, buying
+js/goals.js         missions, levels, trophies, album, lucky box, daily gift
+js/account.js       log in, sign up, leaderboard page
+js/admin.js         admin panel
+js/main.js          first visit, home, starting and ending a day, results, character, settings, keys
+js/multi.js         Co-op and Versus: lobby, the shared kitchen, rewards
 js/net.js           online rooms: Supabase Realtime lobby + WebRTC peer-to-peer links, relay fallback
-js/multi.js         Co-op and Versus: lobby, the shared kitchen, starting a match, rewards
+js/data.js          products, upgrades, events, houses, levels, furniture, ages, balancing
+js/meta.js          stars, missions, lucky box, daily streak (pure functions)
+js/collect.js       trophies, sticker album, Juragan stars (pure functions)
+js/coach.js         Mbok Darmi's speech bubble and spotlight
+js/decor.js         furniture in the warung and the drag-and-drop Arrange mode
+js/audio.js         synthesized sound effects and music (Web Audio, no files)
+js/db.js            IndexedDB wrapper (memory fallback in private modes)
+js/leaderboard.js   local + public leaderboard, offline queue, account requests
+js/i18n.js          language setting; js/i18n-id.js is the Bahasa Indonesia dictionary
+js/config.js        leaderboard URL
 js/supabase.min.js  supabase-js (MIT), loaded only when a room is opened
-js/collect.js       trophies, sticker album, Juragan stars
-js/meta.js          stars, missions, lucky box, daily streak
-js/main.js          profile, hub and areas, levels, results, input
-assets/market.svg   night-market backdrop
+assets/fonts/       Lilita One and Baloo 2 (SIL Open Font License)
+
+Servers
 api/scores.js       Vercel function: leaderboard
 api/account.js      Vercel function: sign up, log in, online save
 lib/api-core.js     accounts, tokens and leaderboard logic shared by both hosts
@@ -212,5 +236,5 @@ lib/vercel-http.js  request handling for the Vercel functions
 lib/scores-core.js  score validation and ranking
 server.js           Node static server + API (JSON file)
 vercel.json         Vercel settings
-test/               API tests (npm test)
+test/               engine, data and API tests (npm test)
 ```

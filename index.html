@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <meta name="theme-color" content="#1b1535" />
+  <meta name="theme-color" content="#1b2160" />
   <meta name="description" content="Warung Rush: run an Indonesian night-market food stall. Cook, serve, race rival shops and climb the public leaderboard." />
   <title>Warung Rush</title>
   <!-- Link preview (WhatsApp, Discord, X...). Image: assets/og-image.png, 1200x630 PNG. -->
@@ -20,397 +20,218 @@
   <meta name="twitter:title" content="Warung Rush — run a busy Indonesian food stall" />
   <meta name="twitter:description" content="Cook, serve and race rival warungs in 90-second days. Free in your browser." />
   <meta name="twitter:image" content="https://warung-rush.vercel.app/assets/og-image.png" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍜</text></svg>" />
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="preload" href="assets/fonts/lilita-one.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/fonts/baloo-2.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/play.css" />
+  <link rel="stylesheet" href="css/pages.css" />
+  <link rel="stylesheet" href="css/admin.css" />
 </head>
-<body>
+<body class="menu-open">
   <div id="app">
-    <!-- Night-market backdrop -->
-    <div class="backdrop" aria-hidden="true">
-      <div class="moon"></div>
-      <div class="string-lights" id="string-lights"></div>
-    </div>
-
-    <!-- HUD -->
-    <header class="hud" id="hud">
-      <div class="hud-left">
-        <div class="pill" title="Day"><span class="pill-label">Day</span><b id="hud-day">1</b></div>
-        <div class="pill pill-served" title="Customers served this round"><span>👥</span><b id="hud-served">0</b></div>
-        <div class="pill pill-stars" id="hud-stars" title="Stars today: serve more customers to fill them"><i>★</i><i>★</i><i>★</i><small id="hud-star-next"></small></div>
-        <div class="pill pill-coins" id="hud-coins-pill" title="Your coins (cargo is paid from this)"><span>🪙</span><b id="hud-coins">0</b></div>
-        <div class="pill pill-clean" id="hud-clean" title="Cleanliness: dirty shops make customers impatient and tip less"><span>✨</span><b id="hud-clean-n">100%</b></div>
+    <!-- ============ THE DAY ============ -->
+    <div class="game" id="game">
+      <header class="hud" id="hud">
+        <button class="hud-btn" id="btn-pause" title="Pause (Esc)" aria-label="Pause">⏸</button>
+        <div class="stat stat-coins" id="hud-coins-pill" title="Your coins (cargo is paid from this)"><span>🪙</span><b id="hud-coins">0</b></div>
+        <div class="timer" id="timer"><div class="timer-fill" id="timer-fill"></div><b id="hud-time">1:30</b></div>
+        <div class="stat stat-served" id="hud-stars" title="Stars today: serve more customers to fill them"><span class="served-n"><b id="hud-served">0</b><small id="hud-star-next"></small></span><span class="star-row"><i>⭐</i><i>⭐</i><i>⭐</i></span></div>
+        <button class="hud-btn sign-btn" id="btn-toggle-shop" title="Close / open the warung (C)" aria-label="Close or open the warung">🪧</button>
+      </header>
+      <div class="race" id="race" aria-label="Race against rival warungs">
+        <div class="race-pos" id="race-pos"><b id="race-place">P1</b><small id="race-of">/4</small></div>
+        <div class="race-track" id="race-track"></div><span class="race-flag">🏁</span>
       </div>
-      <div class="timer" id="timer">
-        <div class="timer-fill" id="timer-fill"></div>
-        <span class="timer-text" id="hud-time">1:30</span>
-      </div>
-      <div class="hud-right">
-        <div class="event-chip" id="event-chip"></div>
-        <div class="combo" id="hud-combo"><span>COMBO</span><b id="hud-combo-n">x0</b></div>
-        <button class="icon-btn sign-btn" id="btn-toggle-shop" title="Close / open the warung (C)" aria-label="Close or open the warung">🪧</button>
-        <button class="icon-btn" id="btn-mute" title="Sound (M)" aria-label="Toggle sound">🔊</button>
-        <button class="icon-btn" id="btn-pause" title="Pause (Esc)" aria-label="Pause">⏸</button>
-      </div>
-    </header>
+      <div class="netbar" id="netbar" hidden></div>
 
-    <!-- Race against rival warungs -->
-    <div class="race" id="race" aria-label="Race against rival warungs">
-      <div class="race-pos" id="race-pos"><b id="race-place">P1</b><span id="race-of">/4</span></div>
-      <div class="race-road"><div class="race-track" id="race-track"></div><span class="race-flag">🏁</span></div>
-    </div>
-
-    <!-- Online: you vs your rival, or your co-op team -->
-    <div class="netbar" id="netbar" hidden></div>
-
-    <!-- The stall -->
-    <main class="stall topdown" id="stall">
-      <section class="street" aria-label="Street and customers">
-        <div class="road" aria-hidden="true">
-          <span class="car lane-a" style="--d:9s;--delay:-2s">🚗</span>
-          <span class="car lane-a" style="--d:13s;--delay:-8s">🛺</span>
-          <span class="car lane-b" style="--d:7s;--delay:-1s">🛵</span>
-          <span class="car lane-b" style="--d:11s;--delay:-6s">🚕</span>
-          <span class="car lane-a" style="--d:16s;--delay:-12s">🚌</span>
-        </div>
-        <div class="sign"><span class="sign-small">WARUNG</span><span class="sign-name" id="sign-name">RUSH</span><span class="sign-state" id="sign-state">BUKA</span></div>
-        <div class="seats" id="seats" aria-label="Customers"></div>
-        <div class="closed-panel" id="closed-panel">
-          <button class="closed-badge" id="btn-reopen">🪧 Closed — tap to open!</button>
-          <small>No new customers while closed. Cargo arrives instantly, and you can clean up. The clock keeps running!</small>
-          <div class="cp-row">
-            <button class="btn btn-teal" id="btn-deep-clean">🧹 Deep clean</button>
+      <main class="stall" id="stall">
+        <section class="street" id="street" aria-label="Street and customers">
+          <div class="street-art" id="street-art"></div>
+          <div class="road" aria-hidden="true">
+            <span class="car" style="--d:13s;--delay:-2s">🛺</span><span class="car" style="--d:9s;--delay:-7s">🛵</span><span class="car" style="--d:17s;--delay:-12s">🚌</span><span class="car back" style="--d:11s;--delay:-4s">🚗</span>
           </div>
-        </div>
-      </section>
-      <div class="canopy" aria-hidden="true"></div>
-      <div class="floor" id="floor">
+          <div class="dusk" aria-hidden="true"></div>
+          <div class="banner"><span class="banner-small">WARUNG</span><b id="sign-name" data-noi18n>RUSH</b><span class="sign-state" id="sign-state" data-noi18n>BUKA</span></div>
+          <div class="corner corner-l"><div class="event-chip" id="event-chip"></div><div class="clean-chip" id="hud-clean" title="Cleanliness: dirty shops make customers impatient and tip less"><span>✨</span><b id="hud-clean-n">100%</b></div></div>
+          <div class="corner corner-r"><div class="combo" id="hud-combo"><span>🔥</span><b id="hud-combo-n">x0</b></div></div>
+          <div class="seats" id="seats" aria-label="Customers"></div>
+          <div class="closed-panel" id="closed-panel">
+            <button class="btn btn-go" id="btn-reopen">🪧 Closed — tap to open!</button>
+            <small>No new customers while closed. Cargo arrives instantly, and you can clean up. The clock keeps running!</small>
+            <button class="btn btn-blue" id="btn-deep-clean">🧹 Deep clean</button>
+          </div>
+        </section>
         <div class="counter" id="counter">
-          <span class="counter-deco" style="left:4%">🧂</span>
-          <span class="counter-deco" style="left:12%">🌶️</span>
-          <span class="counter-deco" style="right:12%">🧻</span>
-          <span class="counter-deco" style="right:4%">🫙</span>
+          <div class="chef" id="chef" aria-hidden="true"><div class="chef-hold"></div><div class="chef-art"></div><div class="chef-name"></div></div>
         </div>
-        <section class="kitchen" id="stations" aria-label="Kitchen stations"></section>
-        <section class="shelf" id="shelf" aria-label="Shelf goods"></section>
-        <section class="merges hidden" id="merges" aria-label="Meja Racik: merged dishes"></section>
-        <div class="chef" id="chef" aria-hidden="true">
-          <div class="chef-hold"></div>
-          <div class="chef-hat"></div>
-          <div class="chef-face">🧑🏽</div>
-          <div class="chef-body"></div>
-          <div class="chef-name">You</div>
+        <div class="bench" id="bench">
+          <section class="stations" id="stations" aria-label="Kitchen stations"></section>
+          <section class="merges hidden" id="merges" aria-label="Meja Racik: merged dishes"></section>
+          <section class="shelf" id="shelf" aria-label="Shelf goods"></section>
         </div>
-      </div>
-    </main>
+      </main>
 
-    <!-- First-day tutorial -->
-    <div class="spot" id="spot" hidden><span class="spot-arrow">👇</span></div>
-    <div class="coach" id="coach" hidden>
-      <div class="coach-face">👵🏽</div>
-      <div class="coach-body">
-        <b class="coach-name">Mbok Darmi</b>
-        <p id="coach-text"></p>
-        <div class="coach-row">
-          <span class="coach-steps" id="coach-steps"></span>
-          <button class="coach-skip" id="coach-skip">Skip tutorial ⏭</button>
-          <button class="btn btn-primary" id="coach-next">Next</button>
-        </div>
+      <div class="clean-bar" id="clean-bar"><span>🧹 Tap trash &amp; spills to clean</span><b id="clean-pct">✨ 100%</b><button class="btn btn-go" id="btn-clean-done">✔ Done</button></div>
+      <div class="decor-bar" id="decor-bar">
+        <div class="decor-top"><b>🛠️ Arrange your warung</b><span id="decor-cozy"></span><button class="btn btn-go" id="btn-decor-done">✔ Done</button></div>
+        <p class="decor-hint" id="decor-hint"></p>
+        <div class="decor-tray" id="decor-tray"></div>
       </div>
     </div>
-    <div class="mission-pop" id="mission-pop"></div>
 
-    <div class="clean-bar" id="clean-bar">
-      <span>🧹 Tap trash &amp; spills to clean</span>
-      <b id="clean-pct">✨ 100%</b>
-      <button class="btn btn-primary" id="btn-clean-done">✔ Done</button>
-    </div>
-
-    <div class="decor-bar" id="decor-bar">
-      <div class="decor-top"><b>🛠️ Arrange your warung</b><span id="decor-cozy"></span><button class="btn btn-primary" id="btn-decor-done">✔ Done</button></div>
-      <p class="decor-hint" id="decor-hint"></p>
-      <div class="decor-tray" id="decor-tray"></div>
-    </div>
-
-    <div class="rush-banner" id="rush-banner">🔥 RUSH HOUR! 🔥<small>Customers pay x1.5</small></div>
-    <div class="rush-banner event-banner" id="event-banner"></div>
-    <div class="countdown" id="countdown"></div>
-    <div id="fx" aria-hidden="true"></div>
-    <div class="toast" id="toast" role="status"></div>
-    <div class="claim-pop" id="claim-pop" role="status"></div>
-
-    <!-- ============ HUB (your warung while it's closed) ============ -->
-    <section class="screen" id="screen-hub">
-      <div class="card hub-card">
-        <div class="hub-top">
-          <button class="hub-me" id="hub-me" title="Customize your character">
-            <span class="avatar" id="hub-avatar"><span class="av-hat"></span><span class="av-face">🧑🏽</span></span>
-            <span class="hub-me-text">
-              <b id="hub-name">New Juragan</b>
-              <span class="lvl-line"><span class="lvl-badge">Lv <b id="hub-level">1</b></span><span class="xpbar"><i id="hub-xp-fill"></i></span><small id="hub-xp-text">0 / 12 XP</small></span>
-            </span>
-          </button>
-          <div class="hub-wallet">
-            <div class="wallet wallet-lg">🪙 <b id="hub-coins">0</b></div>
-            <div class="wallet">📅 Day <b id="hub-day">1</b></div>
-            <div class="wallet" title="Days in a row you've played">🔥 <b id="hub-streak">0</b></div>
-            <div class="wallet" title="Stars earned">⭐ <b id="hub-stars">0</b></div>
-          </div>
-        </div>
-
-        <div class="logo logo-sm">
-          <div class="logo-top">WARUNG</div>
-          <div class="logo-main">RUSH!</div>
-        </div>
-
-        <button class="open-sign" id="btn-open" aria-label="Open the warung">
-          <span class="sign-rope"></span>
-          <span class="sign-board">
-            <span class="sign-face sign-closed"><b>TUTUP</b><small>closed · tap to open</small></span>
-            <span class="sign-face sign-open"><b>BUKA!</b><small>open for business</small></span>
-          </span>
-        </button>
-        <p class="hub-hint" id="hub-tip">Flip the sign to open your warung for a <b>90-second</b> day.</p>
+    <!-- ============ HOME: your warung while it's closed ============ -->
+    <section class="screen home" id="screen-hub">
+      <div class="home-scene" id="home-scene"></div>
+      <header class="home-top">
+        <button class="me" id="hub-me" title="Customize your character"><span class="me-face" id="hub-avatar"></span><span class="me-text"><b id="hub-name" data-noi18n>New Juragan</b><span class="lvl-line"><span class="lvl-badge">Lv <b id="hub-level">1</b></span><span class="xpbar"><i id="hub-xp-fill"></i></span></span><small id="hub-xp-text">0 / 12 XP</small></span></button>
+        <div class="home-wallet"><span class="wallet">🪙 <b id="hub-coins">0</b></span><span class="wallet small" title="Days in a row you've played">🔥 <b id="hub-streak">0</b></span><span class="wallet small" title="Stars earned">⭐ <b id="hub-stars">0</b></span></div>
+      </header>
+      <div class="home-tools">
+        <button class="tool" id="area-clean"><span>🧹</span><b>Clean up</b><em class="dot-badge warn" id="badge-clean"></em></button>
+        <button class="tool" id="area-arrange"><span>🛠️</span><b>Arrange</b></button>
+      </div>
+      <div class="home-panel">
+        <button class="hub-tip" id="tip-go"><span class="tip-face" id="tip-face"></span><p id="hub-tip"></p></button>
+        <button class="open-btn" id="btn-open" aria-label="Open the warung"><span class="open-main">Open the warung</span><span class="open-sub">Day <b id="hub-day">1</b> · 90 seconds</span></button>
         <div class="mode-row" aria-label="Game modes">
-          <button class="mode-btn normal" data-mode="normal"><span class="mode-e">🏪</span><b>Normal</b><small>Your own warung</small></button>
-          <button class="mode-btn coop" data-mode="coop"><span class="mode-e">🤝</span><b>Co-op</b><small>2–5 friends · one big warung</small></button>
-          <button class="mode-btn versus" data-mode="versus"><span class="mode-e">⚔️</span><b>Versus</b><small>1 vs 1 · most money wins</small></button>
+          <button class="mode-btn coop" data-mode="coop"><span class="mode-e">🤝</span><span><b>Co-op</b><small>2–5 friends · one big warung</small></span></button>
+          <button class="mode-btn versus" data-mode="versus"><span class="mode-e">⚔️</span><span><b>Versus</b><small>1 vs 1 · most money wins</small></span></button>
         </div>
         <div class="missions" id="hub-missions"></div>
-
-        <div class="areas">
-          <button class="area" data-go="screen-shop"><span class="area-e">🖥️</span><b>Computer</b><small>Equipment &amp; upgrades</small><span class="area-badge" id="badge-shop"></span></button>
-          <button class="area" data-go="screen-shelf"><span class="area-e">🗄️</span><b>Shelf</b><small>Stock &amp; cargo</small><span class="area-badge warn" id="badge-shelf"></span></button>
-          <button class="area" data-go="screen-factory"><span class="area-e">🏭</span><b>Factory</b><small id="factory-sub">Make your own product</small><span class="area-badge" id="badge-factory"></span></button>
-          <button class="area" data-go="screen-house"><span class="area-e" id="area-house">⛺</span><b>House</b><small id="house-sub">Your home</small><span class="area-badge" id="badge-house"></span></button>
-          <button class="area" data-go="screen-furniture"><span class="area-e">🛋️</span><b>Furniture</b><small id="furniture-sub">Decorate &amp; tools</small><span class="area-badge" id="badge-furniture"></span></button>
-          <button class="area" id="area-clean"><span class="area-e">🧹</span><b>Clean up</b><small id="clean-sub">Sparkling clean</small><span class="area-badge warn" id="badge-clean"></span></button>
-          <button class="area" data-go="screen-character"><span class="area-e">🧑‍🍳</span><b>Character</b><small>Look &amp; name</small></button>
-          <button class="area" data-go="screen-levels"><span class="area-e">⭐</span><b>Levels</b><small id="levels-sub">Next unlock</small></button>
-          <button class="area" data-go="screen-trophies"><span class="area-e">🏅</span><b>Trophies</b><small id="trophy-sub">Big goals</small><span class="area-badge" id="badge-trophy"></span></button>
-          <button class="area" data-go="screen-album"><span class="area-e">📖</span><b>Album</b><small id="album-sub">Stickers</small></button>
-          <button class="area" data-go="screen-board"><span class="area-e">🏆</span><b>Leaderboard</b><small>Public &amp; device</small></button>
-          <button class="area" data-go="screen-help"><span class="area-e">❓</span><b>How to play</b><small>Controls &amp; tips</small></button>
-        </div>
-        <div class="hub-stats" id="hub-stats"></div>
-        <div class="hub-settings">
-          <button class="chip-btn" id="btn-account" title="Log in to join the public leaderboard and save online">🔐 Log in</button>
-          <button class="chip-btn" id="btn-age" title="Your age sets how patient customers are and how big orders get">🧑‍🎓 Age</button>
-          <button class="chip-btn" id="btn-hub-tut" title="Play Mbok Darmi's tutorial again">🎓 Tutorial</button>
-          <button class="chip-btn" id="btn-calm" title="Fewer moving and flashing effects">🌙 Calm effects</button>
-          <button class="chip-btn" id="btn-lang" title="Choose your language" data-noi18n>🌐 English</button>
-        </div>
-        <button class="link-btn" id="btn-reset">Reset progress</button>
       </div>
     </section>
 
-    <!-- ============ FIRST VISIT: LANGUAGE (shown in both languages) ============ -->
-    <section class="screen hidden" id="screen-lang" data-noi18n>
-      <div class="card lang-card">
-        <div class="lang-wave">👵🏽</div>
-        <h2>Selamat datang! <small>Welcome!</small></h2>
-        <p class="lang-sub">Choose your language<br /><b>Pilih bahasamu</b></p>
-        <div class="lang-choices">
-          <button class="lang-choice" data-first-lang="en"><span>🇬🇧</span><b>English</b><small>Play in English</small></button>
-          <button class="lang-choice" data-first-lang="id"><span>🇮🇩</span><b>Bahasa Indonesia</b><small>Main dalam Bahasa Indonesia</small></button>
-        </div>
-        <p class="lang-note">You can change it later in 🌐 · Bisa diganti nanti di 🌐</p>
-      </div>
+    <section class="screen page tone-red hidden" id="screen-shop">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Computer</h2><span class="wallet">🪙 <b class="coins-now">0</b></span></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body">
+        <h3>Kitchen equipment <small class="menu-count" id="shop-menu-count"></small></h3>
+        <div class="cards" id="shop-products"></div>
+        <h3>Shop upgrades</h3>
+        <div class="cards" id="shop-global"></div></div>
     </section>
-
-    <!-- ============ AGE (first visit, and from the hub) ============ -->
-    <section class="screen hidden" id="screen-age">
-      <div class="card age-card">
-        <div class="lang-wave">🎂</div>
-        <h2>How old are you?</h2>
-        <p class="age-sub">Mbok Darmi sets the game for you: younger chefs get more patient customers and smaller orders. You can change it any time.</p>
-        <div class="age-choices" id="age-choices"></div>
-        <p class="age-note">🔒 Only used to set the game. It stays on this device.</p>
-        <button class="link-btn" id="age-skip">Skip: play the normal game</button>
-      </div>
+    <section class="screen page tone-red hidden" id="screen-shelf">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Shelf</h2><span class="wallet">🪙 <b class="coins-now">0</b></span></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body"><p class="page-sub">Ready-made goods you buy cheap and sell for more. Crates arrive instantly here; during a day the truck takes a few seconds.</p><div class="cards" id="shelf-list"></div></div>
     </section>
-
-    <!-- ============ CHARACTER ============ -->
-    <section class="screen hidden" id="screen-character">
-      <div class="card char-card">
-        <h2>🧑‍🍳 Your character</h2>
-        <div class="lang-row">
-          <span class="pick-label">🌐 Language</span>
-          <div class="lang-pick" data-noi18n>
-            <button class="pick lang-btn" data-lang="en">🇬🇧 English</button>
-            <button class="pick lang-btn" data-lang="id">🇮🇩 Bahasa Indonesia</button>
-          </div>
-        </div>
-        <div class="char-preview">
-          <div class="chef big" id="char-preview">
-            <div class="chef-hold"></div>
-            <div class="chef-hat"></div>
-            <div class="chef-face">🧑🏽</div>
-            <div class="chef-body"></div>
-          </div>
-        </div>
-        <label class="name-field">
-          <span>Warung name (shown on your sign) <small>your leaderboard name is your account name</small></span>
-          <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="e.g. Juragan Budi" />
-        </label>
-        <div class="pick-label">Face</div>
-        <div class="pick-grid" id="pick-face"></div>
-        <div class="pick-label">Apron</div>
-        <div class="pick-grid swatches" id="pick-apron"></div>
-        <div class="pick-label">Hat <small>more unlock as you level up</small></div>
-        <div class="pick-grid" id="pick-hat"></div>
-        <div class="btn-row">
-          <button class="btn btn-primary" data-back>✔ Done</button>
-        </div>
-      </div>
+    <section class="screen page tone-red hidden" id="screen-factory">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Factory</h2><span class="wallet">🪙 <b class="coins-now">0</b></span></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body">
+        <h3>Your own dishes <small>up to 6, only your warung sells them</small></h3>
+        <div id="factory-custom"></div>
+        <h3>Production lines <small>make shelf goods for free every night</small></h3>
+        <div class="cards" id="factory-lines"></div></div>
     </section>
-
-    <!-- ============ COMPUTER (shop) ============ -->
-    <section class="screen hidden" id="screen-shop">
-      <div class="card shop-card">
-        <div class="card-head">
-          <h2>🖥️ Computer <small class="sub">order equipment online</small></h2>
-          <div class="wallet wallet-lg">🪙 <b class="coins-now">0</b></div>
-        </div>
-        <div class="shop-scroll">
-          <h3>Kitchen equipment <small>each one lets you cook a new product</small> <span class="menu-count" id="shop-menu-count"></span></h3>
-          <div class="shop-grid" id="shop-products"></div>
-          <h3>Shop upgrades</h3>
-          <div class="shop-grid" id="shop-global"></div>
-        </div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ SHELF ============ -->
-    <section class="screen hidden" id="screen-shelf">
-      <div class="card shop-card">
-        <div class="card-head">
-          <h2>🗄️ Shelf <small class="sub">ready-made goods you resell</small></h2>
-          <div class="wallet wallet-lg">🪙 <b class="coins-now">0</b></div>
-        </div>
-        <p class="card-note">Goods sell out. Order a 📦 crate to restock: here it arrives instantly, during a day the 🚚 truck takes a few seconds. Unsold stock stays on the shelf.</p>
-        <div class="shop-scroll"><div class="shop-grid" id="shelf-list"></div></div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ FACTORY ============ -->
-    <section class="screen hidden" id="screen-factory">
-      <div class="card shop-card">
-        <div class="card-head">
-          <h2>🏭 Factory <small class="sub">make your own dishes</small></h2>
-          <div class="wallet wallet-lg">🪙 <b class="coins-now">0</b></div>
-        </div>
-        <div class="shop-scroll">
-          <h3>✨ Your own dishes <small>up to 6, only your warung sells them</small></h3>
-          <div id="factory-custom"></div>
-          <h3>⚙️ Production lines <small>make shelf goods for free every night</small></h3>
-          <div class="shop-grid" id="factory-lines"></div>
-        </div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ FURNITURE STORE ============ -->
-    <section class="screen hidden" id="screen-furniture">
-      <div class="card shop-card">
-        <div class="card-head">
-          <h2>🛋️ Toko Perabot <small class="sub">furniture &amp; kitchen tools</small></h2>
-          <div class="wallet wallet-lg">🪙 <b class="coins-now">0</b></div>
-        </div>
-        <p class="card-note">Buy things for your warung, then <b>place them anywhere</b> you like. <b>Decor</b> makes your warung cozy, so customers wait longer. <b>Tools</b> help in the kitchen. Things only work while they are placed in your warung.</p>
+    <section class="screen page tone-red hidden" id="screen-furniture">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Furniture</h2><span class="wallet">🪙 <b class="coins-now">0</b></span></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body">
         <div class="furn-summary" id="furn-summary"></div>
-        <div class="shop-scroll">
-          <h3>🧰 Kitchen tools <small>one of each, each one helps a different way</small></h3>
-          <div class="shop-grid" id="furn-tools"></div>
-          <h3>🪴 Decor <small>every cozy point = customers wait 1% longer (up to 30%)</small></h3>
-          <div class="shop-grid" id="furn-decor"></div>
-        </div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
-          <button class="btn btn-teal" id="btn-arrange">🛠️ Arrange my warung</button>
-        </div>
-      </div>
+        <h3>Kitchen tools <small>one of each, each one helps a different way</small></h3>
+        <div class="cards compact" id="furn-tools"></div>
+        <h3>Decor <small>every cozy point = customers wait 1% longer (up to 30%)</small></h3>
+        <div class="cards compact" id="furn-decor"></div></div><footer class="page-foot"><button class="btn btn-blue" id="btn-arrange">🛠️ Arrange my warung</button></footer>
     </section>
-
-    <!-- ============ HOUSE ============ -->
-    <section class="screen hidden" id="screen-house">
-      <div class="card house-card">
-        <div class="card-head">
-          <h2>🏠 Your house</h2>
-          <div class="wallet wallet-lg">🪙 <b class="coins-now">0</b></div>
-        </div>
-        <div class="house-hero"><span class="house-big" id="house-big">⛺</span><b id="house-name">Tent</b><small id="house-bonus"></small></div>
-        <div class="house-list" id="house-list"></div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
-        </div>
-      </div>
+    <section class="screen page tone-red hidden" id="screen-house">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>House</h2><span class="wallet">🪙 <b class="coins-now">0</b></span></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body">
+        <div class="house-hero"><span class="house-big" id="house-big"></span><div><b id="house-name">Tent</b><small id="house-bonus"></small></div></div>
+        <div class="house-list" id="house-list"></div></div>
     </section>
-
-    <!-- ============ LEVELS ============ -->
-    <section class="screen hidden" id="screen-levels">
-      <div class="card levels-card">
-        <div class="card-head">
-          <h2>⭐ Level road</h2>
-          <div class="wallet">Lv <b id="levels-level">1</b> · <b id="levels-xp">0</b> XP</div>
-        </div>
-        <p class="card-note">Earn 1 XP for every customer you serve, plus a bonus for finishing on the race podium. Each level unlocks something new.</p>
-        <ol class="level-road" id="level-road"></ol>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
-        </div>
-      </div>
+    <section class="screen page tone-green hidden" id="screen-trophies">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Trophies</h2><span class="wallet">🪙 <b class="coins-now">0</b></span></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body"><div class="col-summary" id="trophy-summary"></div><ol class="trophy-list" id="trophy-list"></ol></div>
     </section>
-
-    <!-- ============ TROPHIES ============ -->
-    <section class="screen hidden" id="screen-trophies">
-      <div class="card shop-card trophy-card">
-        <div class="card-head">
-          <h2>🏅 Trophies <small class="sub">win medals!</small></h2>
-          <div class="wallet wallet-lg">🪙 <b class="coins-now">0</b></div>
-        </div>
-        <div class="col-summary" id="trophy-summary"></div>
-        <div class="shop-scroll"><ol class="trophy-list" id="trophy-list"></ol></div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
-        </div>
-      </div>
+    <section class="screen page tone-green hidden" id="screen-album">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Album</h2><span class="wallet">🪙 <b class="coins-now">0</b></span></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body"><div class="col-summary" id="album-summary"></div><div id="album-pages"></div></div>
     </section>
-
-    <!-- ============ STICKER ALBUM ============ -->
-    <section class="screen hidden" id="screen-album">
-      <div class="card shop-card album-card">
-        <div class="card-head">
-          <h2>📖 Album <small class="sub">collect them all!</small></h2>
-          <div class="wallet wallet-lg">🪙 <b class="coins-now">0</b></div>
-        </div>
-        <div class="col-summary" id="album-summary"></div>
-        <div class="shop-scroll" id="album-pages"></div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
-        </div>
-      </div>
+    <section class="screen page tone-green hidden" id="screen-levels">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Level road</h2></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body">
+        <div class="col-summary"><span>Lv <b id="levels-level">1</b></span><span class="xpbar"><i id="levels-fill"></i></span><span><b id="levels-xp">0</b> XP</span></div>
+        <p class="page-sub">Earn 1 XP for every customer you serve, plus a bonus for finishing on the race podium.</p>
+        <ol class="level-road" id="level-road"></ol></div>
     </section>
-
-    <!-- ============ HOW TO PLAY ============ -->
-    <section class="screen hidden" id="screen-help">
-      <div class="card help-card">
-        <h2>How to play</h2>
-        <ol class="help-list">
+    <section class="screen page tone-blue hidden" id="screen-board">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Leaderboard</h2></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body">
+        <div class="tabs" role="tablist"><button class="tab active" data-tab="public" role="tab">🌏 Public</button><button class="tab" data-tab="local" role="tab">📱 This device</button></div>
+        <p class="board-status" id="board-status"></p>
+        <div class="board-account" id="board-account"></div>
+        <ol class="board-list" id="board-list"></ol></div>
+    </section>
+    <section class="screen page tone-orange hidden" id="screen-character">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Your character</h2></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body">
+        <div class="char-grid">
+          <div class="char-preview" id="char-preview"></div>
+          <div class="char-form">
+            <label class="field"><span>Warung name <small>shown on your sign</small></span><input id="name-input" maxlength="16" autocomplete="nickname" placeholder="e.g. Juragan Budi" /></label>
+            <div class="pick-label">Face</div><div class="pick-grid faces" id="pick-face"></div>
+            <div class="pick-label">Apron</div><div class="pick-grid swatches" id="pick-apron"></div>
+            <div class="pick-label">Hat <small>more unlock as you level up</small></div><div class="pick-grid" id="pick-hat"></div>
+            <h3>Your numbers</h3><div class="num-grid" id="hub-stats"></div>
+          </div>
+        </div></div><footer class="page-foot first-only"><button class="btn btn-go btn-big" id="btn-char-done">✔ Done</button></footer>
+    </section>
+    <section class="screen page tone-orange hidden" id="screen-account">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Account</h2></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body">
+        <div class="narrow">
+        <div id="acct-out">
+          <p class="page-sub">With an account your <b>best day</b> goes on the public leaderboard (one spot per player), and your warung is <b>saved online</b>, so you can log in on any device with your name and password.</p>
+          <div class="tabs"><button class="tab acct-tab active" data-acct="login" type="button">Log in</button><button class="tab acct-tab" data-acct="signup" type="button">Create account</button></div>
+          <form class="acct-form" id="acct-form" autocomplete="on">
+            <label class="field"><span>Name <small>3–16 letters or numbers</small></span><input id="acct-name" name="username" maxlength="16" autocomplete="username" required /></label>
+            <label class="field"><span>Password <small>at least 6 characters</small></span><input id="acct-pass" name="password" type="password" maxlength="128" autocomplete="current-password" required /></label>
+            <label class="field acct-signup-only"><span>Password again</span><input id="acct-pass2" type="password" maxlength="128" autocomplete="new-password" /></label>
+            <p class="acct-error" id="acct-error" role="alert"></p>
+            <button class="btn btn-go btn-big" id="acct-submit" type="submit">Log in</button>
+          </form>
+        </div>
+        <div id="acct-in" hidden>
+          <div class="acct-me"><span class="acct-me-face" id="acct-me-face"></span><span><b id="acct-me-name" data-noi18n></b><small id="acct-me-sync"></small></span></div>
+          <p class="page-sub">Your warung saves online after every day. Log in with the same name and password on another phone or computer to keep playing there.</p>
+          <div class="btn-row"><button class="btn btn-go" id="btn-acct-sync">☁️ Save now</button><button class="btn btn-purple" id="btn-admin" hidden>🛡️ Admin panel</button><button class="btn btn-red" id="btn-acct-logout">Log out</button></div>
+        </div>
+        </div></div>
+    </section>
+    <section class="screen page tone-orange hidden" id="screen-settings">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>Settings</h2></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body">
+        <div class="narrow set-list">
+          <div class="set-row"><span class="set-ico">🌐</span><span class="set-txt"><b>Language</b></span><span class="seg" data-noi18n><button class="lang-btn" data-lang="en">🇬🇧 English</button><button class="lang-btn" data-lang="id">🇮🇩 Indonesia</button></span></div>
+          <button class="set-row" id="btn-mute" aria-label="Toggle sound"><span class="set-ico" id="mute-ico">🔊</span><span class="set-txt"><b>Sound and music</b></span><span class="switch" id="sw-sound"></span></button>
+          <button class="set-row" id="btn-calm"><span class="set-ico">🌙</span><span class="set-txt"><b>Calm effects</b><small>Fewer moving and flashing effects</small></span><span class="switch" id="sw-calm"></span></button>
+          <button class="set-row" id="btn-age"><span class="set-ico">🎂</span><span class="set-txt"><b>Your age</b><small>Sets how patient customers are and how big orders get</small></span><span class="set-val" id="age-now"></span></button>
+          <button class="set-row" id="btn-hub-tut"><span class="set-ico">🎓</span><span class="set-txt"><b>Play the tutorial again</b></span><span class="set-val">▶</span></button>
+          <button class="set-row" id="btn-replay-tips"><span class="set-ico">💬</span><span class="set-txt"><b>Show all tips again</b></span><span class="set-val">🔁</span></button>
+          <button class="set-row danger" id="btn-reset"><span class="set-ico">🗑️</span><span class="set-txt"><b>Reset progress</b><small>Deletes the warung on this device</small></span></button>
+        </div></div>
+    </section>
+    <section class="screen page tone-orange hidden" id="screen-help">
+      <header class="page-head"><button class="head-back" data-home aria-label="Back to the warung">←</button><h2>How to play</h2></header>
+      <nav class="subtabs" aria-label="Pages"></nav>
+      <div class="page-body"><ol class="help-list">
           <li><span class="big-e">👆</span><div><b>Tap a station</b> to cook. Keep tapping while it cooks to <b>stir</b> and finish faster.</div></li>
-          <li><span class="big-e">🍽</span><div><b>Tap the tray</b> under a station (or tap a <b>customer</b>) to hand food over. The most impatient customer is served first.</div></li>
+          <li><span class="big-e">🍽</span><div><b>Tap the tray</b> under a stove (or tap a <b>customer</b>) to hand food over. Green means you can serve. The most impatient customer is served first.</div></li>
           <li><span class="big-e">🍽️</span><div>From level 4 the <b>Meja Racik</b> opens: <b>combine two foods</b> into a special dish, like 🧋+🍤 → 🍱 Paket Hemat. Tap the dish to combine one of each ingredient, then serve it. Merged dishes pay <b>much more</b> than the two foods alone. Serving a customer who wants one combines it for you if the ingredients are ready.</div></li>
           <li><span class="big-e">🎭</span><div><b>Special customers</b> drop by as you level up: 👴🏽 Opa Sabar waits forever, 🧒🏻 school kids are in a hurry, 👷🏽‍♂️ Pak Kuli orders a big pile, 🧑🏽🛵 Mas Ojol has a delivery order, 🧕🏻 Bu RT brings her friends, 💁🏻‍♀️ Selebgram Sasa makes you <b>viral</b> (x3 coins) if you serve her fast, and 🧐 the food critic wants your best dish and pays x3. Later you meet 🧑🏻‍🎓 a student on a budget, 👮🏽 Pak Polisi (everyone waits longer), 🦸🏻 a little superhero (pays more for a big combo), 💃🏽 a dangdut singer (party: faster customers, +25% coins), 🧑🏽‍🚒 Pak Pemadam (cleans up for you), 👰🏻 a wedding order (+3 combo), 📷 a tourist (wants your newest food, pays x2) and 👨🏽‍🌾 Pak Tani (refills your shelf).</div></li>
-          <li><span class="big-e">🎂</span><div><b>Your age</b>: tap <b>Age</b> in your warung to change it. Younger chefs get more patient customers, more time between them, smaller orders and an earlier break reminder. Adults get a faster, harder game. It is only used to set the game and stays on this device.</div></li>
+          <li><span class="big-e">🎂</span><div><b>Your age</b>: change it in <b>Settings</b>. Younger chefs get more patient customers, more time between them, smaller orders and an earlier break reminder. Adults get a faster, harder game. It is only used to set the game and stays on this device.</div></li>
           <li><span class="big-e">👫</span><div><b>Play with friends</b>: pick <b>🤝 Co-op</b> to run one big warung with 2–5 friends (more stools, more customers), or <b>⚔️ Versus</b> to race a friend side by side: after 90 seconds, the most money wins. Make a room and share the 4-letter code, or type a friend's code to join. Everyone gets the same kitchen, and you take coins and XP home to your own warung.</div></li>
-          <li><span class="big-e">⏳</span><div>The <b>⏳ bar</b> under each customer is their <b>patience</b>, with the <b>seconds</b> they will still wait. It goes green → yellow → red. If it runs out, they walk out. A clean, cozy warung makes them wait longer.</div></li>
+          <li><span class="big-e">⏳</span><div>The <b>bar</b> above each customer is their <b>patience</b>, with the <b>seconds</b> they will still wait. It goes green → yellow → red. If it runs out, they walk out. A clean, cozy warung makes them wait longer.</div></li>
           <li><span class="big-e">🗄️</span><div><b>Shelf goods</b> are ready to sell but run out. Tap <b>📦</b> to order a cargo crate; the 🚚 truck brings it in a few seconds.</div></li>
           <li><span class="big-e">🪧</span><div>Tap <b>🪧</b> (or <kbd>C</kbd>) to <b>close</b> for a moment: no new customers, cargo arrives instantly and you can deep clean. Then open again. The clock keeps running!</div></li>
           <li><span class="big-e">🧹</span><div>Customers leave <b>trash</b> and cooking makes spills. A dirty warung makes customers impatient and they tip less. <b>Tap trash</b> to clean it.</div></li>
@@ -422,81 +243,132 @@
           <li><span class="big-e">📖</span><div>Collect <b>stickers</b> in your <b>📖 Album</b>: you get one the first time you cook a food, sell a good, make a merged dish, serve a special customer or see an event. A <b>full page</b> gives a big coin bonus.</div></li>
           <li><span class="big-e">🏅</span><div><b>Trophies</b> are big goals with 4 medals each: 🥉 🥈 🥇 💎. Reach one and tap <b>Claim!</b> for coins and XP. Combos of 5, 10, 15… also give <b>bonus coins</b>.</div></li>
           <li><span class="big-e">⭐</span><div>Level up to 30 to unlock new food, goods, upgrades, events, houses and hats. After level 30, every 120 XP earns a <b>🌟 Juragan star</b> and a chest of coins.</div></li>
-          <li><span class="big-e">🏭</span><div>From level 6 the <b>Factory</b> lets you invent <b>your own dishes</b> (up to 6). Pick a name, an emoji and a style. Your kitchen fits 8 stoves: switch food on ✅ or off ⬜ at the 🖥️ Computer.</div></li>
+          <li><span class="big-e">🏭</span><div>From level 6 the <b>Factory</b> lets you invent <b>your own dishes</b> (up to 6). Pick a name, an emoji and a style. Your kitchen fits 8 stoves: switch food on or off at the 🖥️ Computer.</div></li>
           <li><span class="big-e">🛋️</span><div>Buy <b>decor</b> and <b>kitchen tools</b> at the <b>Furniture</b> store. Decor makes your warung <b>cozy</b> (customers wait longer); tools make cooking faster or tips bigger. Tap <b>🛠️ Arrange</b> to drag them anywhere you like.</div></li>
           <li><span class="big-e">🔐</span><div>Make an <b>account</b> (name + password) to get <b>one spot</b> on the public leaderboard with your best day, and to keep your warung saved online. Log in on another device to keep playing there.</div></li>
-          <li><span class="big-e">👵🏽</span><div><b>Mbok Darmi</b> explains every new thing the first time you see it. On level up, tap <b>Go ➜</b> next to an unlock to go straight to it.</div></li>
-        </ol>
-        <div class="keys"><b>Keyboard:</b> <kbd>1</kbd>–<kbd>8</kbd> cook · <kbd>Q</kbd>–<kbd>I</kbd> serve food · <kbd>A</kbd>–<kbd>H</kbd> serve shelf goods · <kbd>Shift</kbd>+<kbd>A</kbd>–<kbd>H</kbd> order cargo · <kbd>Z</kbd> <kbd>X</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> combine/serve merged dishes · <kbd>Space</kbd> serve the most urgent customer · <kbd>C</kbd> close/open · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
-        <div class="btn-row">
-          <button class="btn btn-teal" id="btn-replay-tut">🎓 Replay the tutorial</button>
-          <button class="btn btn-ghost" id="btn-replay-tips">💬 Show all tips again</button>
-          <button class="btn btn-primary" data-back>Got it!</button>
+          <li><span class="big-e">👵🏽</span><div><b>Mbok Darmi</b> explains every new thing the first time you see it. On level up, tap <b>Go</b> next to an unlock to go straight to it.</div></li>
+        </ol><div class="keys"><b>Keyboard:</b> <kbd>1</kbd>–<kbd>8</kbd> cook · <kbd>Q</kbd>–<kbd>I</kbd> serve food · <kbd>A</kbd>–<kbd>H</kbd> serve shelf goods · <kbd>Shift</kbd>+<kbd>A</kbd>–<kbd>H</kbd> order cargo · <kbd>Z</kbd> <kbd>X</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> combine/serve merged dishes · <kbd>Space</kbd> serve the most urgent customer · <kbd>C</kbd> close/open · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div></div>
+    </section>
+
+    <!-- ============ WINDOWS ============ -->
+    <section class="screen window hidden" id="screen-lang" data-noi18n>
+      <div class="card">
+        <div class="card-mbok" data-mbok="joy"></div>
+        <h2 class="paint">Selamat datang!</h2>
+        <p class="lead">Choose your language<br /><b>Pilih bahasamu</b></p>
+        <div class="choice-list">
+          <button class="choice" data-first-lang="en"><span>🇬🇧</span><b>English</b></button>
+          <button class="choice" data-first-lang="id"><span>🇮🇩</span><b>Bahasa Indonesia</b></button>
         </div>
+        <p class="fine">You can change it later in ⚙️ · Bisa diganti nanti di ⚙️</p>
       </div>
     </section>
 
-    <!-- ============ DAILY GIFT ============ -->
-    <section class="screen hidden" id="screen-daily">
-      <div class="card daily-card">
-        <h2>🎁 Hadiah Harian</h2>
-        <p class="daily-sub" id="daily-sub">Come back every day for a bigger gift!</p>
+    <section class="screen window hidden" id="screen-age">
+      <div class="card">
+        <h2 class="paint">How old are you?</h2>
+        <p class="lead">Mbok Darmi sets the game for you: younger chefs get more patient customers and smaller orders. You can change it any time.</p>
+        <div class="choice-list ages" id="age-choices"></div>
+        <p class="fine">🔒 Only used to set the game. It stays on this device.</p>
+        <button class="link-btn" id="age-skip">Skip: play the normal game</button>
+      </div>
+    </section>
+
+    <section class="screen window hidden" id="screen-daily">
+      <div class="card">
+        <h2 class="paint">Hadiah Harian</h2>
+        <p class="lead" id="daily-sub">Come back every day for a bigger gift!</p>
         <div class="daily-row" id="daily-row"></div>
         <div class="daily-gift" id="daily-gift"></div>
-        <button class="btn btn-primary btn-big" id="btn-daily-claim">Claim!</button>
+        <button class="btn btn-go btn-big" id="btn-daily-claim">Claim!</button>
       </div>
     </section>
 
-    <!-- ============ LEADERBOARD ============ -->
-    <section class="screen hidden" id="screen-board">
-      <div class="card board-card">
-        <div class="card-head">
-          <h2>🏆 Leaderboard</h2>
-          <div class="tabs" role="tablist">
-            <button class="tab active" data-tab="public" role="tab">🌏 Public</button>
-            <button class="tab" data-tab="local" role="tab">📱 This device</button>
-          </div>
-        </div>
-        <p class="board-status" id="board-status"></p>
-        <div class="board-account" id="board-account"></div>
-        <div class="board-head"><span>#</span><span>Name</span><span title="Customers served in one round">👥 Served</span><span>🪙 Coins</span><span>Lv</span></div>
-        <ol class="board-list" id="board-list"></ol>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
-        </div>
+    <section class="screen window hidden" id="screen-levelup">
+      <div class="card levelup">
+        <div class="lu-burst"><span>⭐</span><b id="lu-level">2</b></div>
+        <h2 class="paint">Level up!</h2>
+        <p class="lead">You unlocked:</p>
+        <ul class="lu-list" id="lu-list"></ul>
+        <button class="btn btn-go btn-big" data-back>Awesome!</button>
       </div>
     </section>
 
-    <!-- ============ ACCOUNT ============ -->
-    <section class="screen hidden" id="screen-account">
-      <div class="card account-card">
-        <h2>🔐 Your account</h2>
-        <div id="acct-out">
-          <p class="card-note">With an account your <b>best day</b> goes on the public leaderboard (one spot per player), and your warung is <b>saved online</b>, so you can log in on any device with your name and password.</p>
-          <div class="acct-tabs">
-            <button class="acct-tab active" data-acct="login" type="button">Log in</button>
-            <button class="acct-tab" data-acct="signup" type="button">Create account</button>
-          </div>
-          <form class="acct-form" id="acct-form" autocomplete="on">
-            <label class="name-field"><span>Name <small>3–16 letters or numbers</small></span><input id="acct-name" name="username" maxlength="16" autocomplete="username" required /></label>
-            <label class="name-field"><span>Password <small>at least 6 characters</small></span><input id="acct-pass" name="password" type="password" maxlength="128" autocomplete="current-password" required /></label>
-            <label class="name-field acct-signup-only"><span>Password again</span><input id="acct-pass2" type="password" maxlength="128" autocomplete="new-password" /></label>
-            <p class="acct-error" id="acct-error" role="alert"></p>
-            <button class="btn btn-primary btn-big" id="acct-submit" type="submit">Log in</button>
-          </form>
+    <section class="screen window hidden" id="screen-pause">
+      <div class="card">
+        <h2 class="paint">Paused</h2>
+        <p class="lead">The customers are waiting politely… for now.</p>
+        <button class="btn btn-go btn-big" id="btn-resume">▶ Resume</button>
+        <div class="btn-row"><button class="btn btn-ghost" id="btn-pause-sound">🔊 Sound</button><button class="btn btn-red" id="btn-close-early">🪧 Close the warung now</button></div>
+        <p class="fine">Closing early ends the day: you keep the coins and customers so far.</p>
+      </div>
+    </section>
+
+    <section class="screen window hidden" id="screen-confirm">
+      <div class="card">
+        <h2 id="confirm-title">Are you sure?</h2>
+        <p class="lead" id="confirm-text"></p>
+        <input id="confirm-input" class="confirm-input" autocomplete="off" autocapitalize="characters" spellcheck="false" hidden />
+        <div class="btn-row"><button class="btn btn-ghost" id="btn-confirm-no">Cancel</button><button class="btn btn-red" id="btn-confirm-yes">Yes</button></div>
+      </div>
+    </section>
+
+    <!-- ============ RESULTS ============ -->
+    <section class="screen window results hidden" id="screen-results">
+      <div class="card">
+        <div class="res-head">
+          <h2 class="paint" id="res-title">Day 1 done!</h2>
+          <div class="res-stars" id="res-stars"><i>⭐</i><i>⭐</i><i>⭐</i></div>
+          <div class="record-badge hidden" id="res-record">NEW PERSONAL BEST!</div>
         </div>
-        <div id="acct-in" hidden>
-          <div class="acct-me"><span class="acct-me-face" id="acct-me-face">🧑🏽</span><span><b id="acct-me-name"></b><small id="acct-me-sync"></small></span></div>
-          <p class="card-note">Your warung saves online after every day. Log in with the same name and password on another phone or computer to keep playing there.</p>
-          <div class="btn-row">
-            <button class="btn btn-teal" id="btn-acct-sync">☁️ Save now</button>
-            <button class="btn btn-purple" id="btn-admin" hidden>🛡️ Admin panel</button>
-            <button class="btn btn-red" id="btn-acct-logout">Log out</button>
-          </div>
+        <div class="res-scroll">
+          <div class="res-big"><div><b id="res-served">0</b><span>customers served</span></div><div><b id="res-coins">0</b><span>🪙 earned</span></div></div>
+          <p class="res-near" id="res-near"></p>
+          <div class="res-xp"><span class="lvl-badge">Lv <b id="res-level">1</b></span><span class="xpbar big"><i id="res-xp-fill"></i></span><b id="res-xp">+0 XP</b></div>
+          <div class="lucky" id="res-lucky"><b class="lucky-title"></b><div class="lucky-boxes" id="lucky-boxes"></div></div>
+          <div class="res-missions" id="res-missions"></div>
+          <div class="podium" id="res-podium"></div>
+          <div class="res-small"><span>🔥 best combo <b id="res-combo">0</b></span><span>😤 walked out <b id="res-lost">0</b></span><span>📦 spent on cargo <b id="res-spent">0</b></span></div>
+          <div class="res-notes" id="res-notes"></div>
+          <p class="res-rank" id="res-rank"></p>
+          <div class="btn-row"><button class="btn btn-ghost" id="btn-res-copy">📋 Copy score</button><button class="btn btn-ghost" id="btn-res-board">🏆 Leaderboard</button></div>
         </div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" data-back>← Back</button>
+        <div class="res-foot"><button class="btn btn-ghost" id="btn-res-home">🏠 My warung</button><button class="btn btn-go btn-big" id="btn-res-again">▶ Next day</button></div>
+      </div>
+    </section>
+
+    <!-- ============ PLAY WITH FRIENDS ============ -->
+    <section class="screen window hidden" id="screen-lobby">
+      <div class="card">
+        <h2 class="paint" id="lobby-title">Co-op</h2>
+        <p class="lead" id="lobby-sub"></p>
+        <div class="lobby-start" id="lobby-start">
+          <button class="btn btn-go btn-big" id="btn-room-create">➕ Make a room</button>
+          <div class="lobby-or"><span>or join a friend's room</span></div>
+          <form class="join-row" id="join-form"><input id="join-code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code" data-noi18n /><button class="btn btn-blue" type="submit">Join</button></form>
         </div>
+        <div class="lobby-room hidden" id="lobby-room">
+          <div class="room-code-box"><small>Room code</small><b id="room-code" data-noi18n>----</b><button class="btn btn-ghost" id="btn-room-share">📋 Copy invite link</button></div>
+          <ul class="room-players" id="room-players"></ul>
+          <p class="room-status" id="room-status"></p>
+          <button class="btn btn-go btn-big" id="btn-room-go">▶ Start!</button>
+        </div>
+        <p class="lobby-msg" id="lobby-msg" role="status"></p>
+        <p class="fine">🛡️ Only share your code with friends you know. Rooms only show names, faces and levels.</p>
+        <button class="btn btn-ghost" id="btn-room-leave">← Back</button>
+      </div>
+    </section>
+
+    <section class="screen window results hidden" id="screen-mresult">
+      <div class="card">
+        <div class="res-head"><h2 class="paint" id="mres-title">Team day done!</h2></div>
+        <div class="res-scroll">
+          <p class="lead" id="mres-sub"></p>
+          <div class="mres-board" id="mres-board"></div>
+          <div class="num-grid" id="mres-grid"></div>
+          <p class="mres-reward" id="mres-reward"></p>
+        </div>
+        <div class="res-foot"><button class="btn btn-ghost" id="btn-mres-leave">🏠 Leave room</button><button class="btn btn-go btn-big" id="btn-mres-again">🔁 Play again</button></div>
       </div>
     </section>
 
@@ -604,126 +476,32 @@
       </div>
     </section>
 
-    <!-- ============ RESULTS ============ -->
-    <section class="screen hidden" id="screen-results">
-      <div class="card results-card">
-        <div class="results-title" id="res-title">Day 1 done!</div>
-        <div class="record-badge hidden" id="res-record">⭐ NEW PERSONAL BEST! ⭐</div>
-        <div class="res-stars" id="res-stars"><i>★</i><i>★</i><i>★</i></div>
-        <div class="res-near" id="res-near"></div>
-        <div class="btn-row res-actions">
-          <button class="btn btn-primary" id="btn-res-again">▶ Next day</button>
-          <button class="btn btn-teal" id="btn-res-copy">📋 Copy score</button>
-        </div>
-        <div class="res-top">
-          <div class="res-big"><span class="res-num" id="res-served">0</span><span class="res-label">customers served</span></div>
-          <div class="podium" id="res-podium"></div>
-        </div>
-        <div class="res-grid">
-          <div><b id="res-coins">0</b><span>🪙 earned</span></div>
-          <div><b id="res-spent">0</b><span>📦 spent on cargo</span></div>
-          <div><b id="res-combo">0</b><span>🔥 best combo</span></div>
-          <div><b id="res-lost">0</b><span>😤 walked out</span></div>
-        </div>
-        <div class="res-xp">
-          <span class="lvl-badge">Lv <b id="res-level">1</b></span>
-          <span class="xpbar big"><i id="res-xp-fill"></i></span>
-          <b class="xp-gain" id="res-xp">+0 XP</b>
-        </div>
-        <div class="res-missions" id="res-missions"></div>
-        <div class="lucky" id="res-lucky">
-          <b class="lucky-title">🎁 Kotak Hoki: pick a lucky box!</b>
-          <div class="lucky-boxes" id="lucky-boxes"></div>
-        </div>
-        <div class="res-notes" id="res-notes"></div>
-        <div class="res-rank" id="res-rank"></div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" id="btn-res-home">🏪 Back to the warung</button>
-          <button class="btn btn-purple" id="btn-res-board">🏆 Leaderboard</button>
-        </div>
-      </div>
-    </section>
+    <nav class="tabbar" id="tabbar" aria-label="Menu">
+      <button data-nav="screen-hub"><span>🏪</span><b>Warung</b></button>
+      <button data-nav="screen-shop"><span>🛒</span><b>Shop</b><em class="dot-badge" id="badge-shop"></em></button>
+      <button data-nav="screen-trophies"><span>🏅</span><b>Goals</b><em class="dot-badge" id="badge-goals"></em></button>
+      <button data-nav="screen-board"><span>🏆</span><b>Ranking</b></button>
+      <button data-nav="screen-character"><span id="nav-face">👤</span><b>You</b></button>
+    </nav>
 
-    <!-- ============ PLAY WITH FRIENDS: LOBBY ============ -->
-    <section class="screen hidden" id="screen-lobby">
-      <div class="card lobby-card">
-        <h2 id="lobby-title">🤝 Co-op</h2>
-        <p class="lobby-sub" id="lobby-sub"></p>
-        <div class="lobby-start" id="lobby-start">
-          <button class="btn btn-primary btn-big" id="btn-room-create">➕ Make a room</button>
-          <div class="lobby-or"><span>or join a friend's room</span></div>
-          <form class="join-row" id="join-form">
-            <input id="join-code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code" data-noi18n />
-            <button class="btn btn-teal" type="submit">Join</button>
-          </form>
-        </div>
-        <div class="lobby-room hidden" id="lobby-room">
-          <div class="room-code-box">
-            <small>Room code</small>
-            <b id="room-code" data-noi18n>----</b>
-            <button class="chip-btn" id="btn-room-share">📋 Copy invite link</button>
-          </div>
-          <ul class="room-players" id="room-players"></ul>
-          <p class="room-status" id="room-status"></p>
-          <button class="btn btn-primary btn-big" id="btn-room-go">▶ Start!</button>
-        </div>
-        <p class="lobby-msg" id="lobby-msg" role="status"></p>
-        <p class="lobby-safe">🛡️ Only share your code with friends you know. Rooms only show names, faces and levels.</p>
-        <div class="btn-row"><button class="btn btn-ghost" id="btn-room-leave">← Back</button></div>
+    <!-- ============ ON TOP OF EVERYTHING ============ -->
+    <div class="spot" id="spot" hidden><span class="spot-arrow">👇</span></div>
+    <div class="coach" id="coach" hidden>
+      <div class="coach-face" data-mbok="joy"></div>
+      <div class="coach-body">
+        <b class="coach-name">Mbok Darmi</b>
+        <p id="coach-text"></p>
+        <div class="coach-row"><span class="coach-steps" id="coach-steps"></span><button class="link-btn" id="coach-skip">Skip</button><button class="btn btn-go" id="coach-next">Next</button></div>
       </div>
-    </section>
-
-    <!-- ============ PLAY WITH FRIENDS: RESULTS ============ -->
-    <section class="screen hidden" id="screen-mresult">
-      <div class="card results-card mres-card">
-        <div class="results-title" id="mres-title">Team day done!</div>
-        <p class="mres-sub" id="mres-sub"></p>
-        <div class="mres-board" id="mres-board"></div>
-        <div class="res-grid" id="mres-grid"></div>
-        <p class="mres-reward" id="mres-reward"></p>
-        <div class="btn-row">
-          <button class="btn btn-primary" id="btn-mres-again">🔁 Play again</button>
-          <button class="btn btn-ghost" id="btn-mres-leave">🏪 Leave room</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ LEVEL UP ============ -->
-    <section class="screen hidden" id="screen-levelup">
-      <div class="card levelup-card">
-        <div class="levelup-burst">⭐</div>
-        <div class="results-title">LEVEL <span id="lu-level">2</span>!</div>
-        <p>You unlocked:</p>
-        <ul class="lu-list" id="lu-list"></ul>
-        <button class="btn btn-primary btn-big" data-back>Awesome!</button>
-      </div>
-    </section>
-
-    <!-- ============ PAUSE ============ -->
-    <section class="screen hidden" id="screen-pause">
-      <div class="card pause-card">
-        <h2>⏸ Paused</h2>
-        <p>The customers are waiting politely… for now.</p>
-        <button class="btn btn-primary btn-big" id="btn-resume">▶ Resume</button>
-        <div class="btn-row">
-          <button class="btn btn-red" id="btn-close-early">🪧 Close the warung now</button>
-        </div>
-        <p class="small-note">Closing early ends the day: you keep the coins and customers so far.</p>
-      </div>
-    </section>
-
-    <!-- ============ CONFIRM ============ -->
-    <section class="screen hidden" id="screen-confirm">
-      <div class="card pause-card">
-        <h2 id="confirm-title">Are you sure?</h2>
-        <p id="confirm-text"></p>
-        <input id="confirm-input" class="confirm-input" autocomplete="off" autocapitalize="characters" spellcheck="false" hidden />
-        <div class="btn-row">
-          <button class="btn btn-ghost" id="btn-confirm-no">Cancel</button>
-          <button class="btn btn-red" id="btn-confirm-yes">Yes</button>
-        </div>
-      </div>
-    </section>
+    </div>
+    <div class="mission-pop" id="mission-pop"></div>
+    <div class="big-banner" id="rush-banner"><b>RUSH HOUR!</b><small>Customers pay x1.5</small></div>
+    <div class="big-banner event-banner" id="event-banner"></div>
+    <div class="countdown" id="countdown"></div>
+    <canvas id="sparks" aria-hidden="true"></canvas>
+    <div id="fx" aria-hidden="true"></div>
+    <div class="toast" id="toast" role="status"></div>
+    <div class="claim-pop" id="claim-pop" role="status"></div>
   </div>
 
   <script src="js/i18n-id.js"></script>
@@ -732,13 +510,27 @@
   <script src="js/data.js"></script>
   <script src="js/meta.js"></script>
   <script src="js/collect.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/scene.js"></script>
   <script src="js/net.js"></script>
   <script src="js/db.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/leaderboard.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/sparks.js"></script>
+  <script src="js/stage.js"></script>
+  <script src="js/netplay.js"></script>
   <script src="js/coach.js"></script>
+  <script src="js/lesson.js"></script>
   <script src="js/decor.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/profile.js"></script>
+  <script src="js/shop.js"></script>
+  <script src="js/goals.js"></script>
+  <script src="js/account.js"></script>
+  <script src="js/admin.js"></script>
   <script src="js/multi.js"></script>
   <script src="js/main.js"></script>
 </body>
